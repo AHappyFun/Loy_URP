@@ -1,5 +1,7 @@
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
@@ -94,34 +96,85 @@ internal sealed class LoyRenderDebugWindow : EditorWindow
 
     const string Outdoor = "9fc8755e60adeda4ca53677d3c0584d5";
     const string Indoor = "f8a15f3ade8a46bda8f3e1c9a26e44e8";
+    const string SmallOutdoorScene = "dd815e2a105236f48b01f5f2273d1d49";
+    const string SponzaScene = "5b30dbd1d5bb6b049b31729205453c69";
 
     [MenuItem("Tools/Loy/Render Asset/室外")]
-    static void UseOutdoor() => SwitchPipeline(Outdoor);
+    static void UseOutdoor() => SwitchEnvironment(Outdoor, SmallOutdoorScene);
 
     [MenuItem("Tools/Loy/Render Asset/室内")]
-    static void UseIndoor() => SwitchPipeline(Indoor);
+    static void UseIndoor() => SwitchEnvironment(Indoor, SponzaScene);
 
     [MenuItem("Tools/Loy/Render Asset/室外", true)]
     [MenuItem("Tools/Loy/Render Asset/室内", true)]
     static bool CanSwitch() => !EditorApplication.isPlayingOrWillChangePlaymode;
 
-    static void SwitchPipeline(string guid)
+    static void SwitchEnvironment(string guid, string sceneGuid)
     {
-        var target = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
-            AssetDatabase.GUIDToAssetPath(guid));
-        if (!target)
+        // 避开 OnGUI，打开场景时 Unity 可能会结束当前 GUI 事件。
+        EditorApplication.delayCall += () => OpenEnvironment(guid, sceneGuid);
+    }
+
+    static void OpenEnvironment(string guid, string sceneGuid)
+    {
+        if (!CanSwitch())
+            return;
+        var pipelinePath = AssetDatabase.GUIDToAssetPath(guid);
+        if (AssetDatabase.GetMainAssetTypeAtPath(pipelinePath) != typeof(UniversalRenderPipelineAsset))
         {
             Debug.LogError($"找不到 URP 管线资源，未切换。GUID = {guid}");
             return;
         }
-        if (QualitySettings.renderPipeline == target)
+        var path = AssetDatabase.GUIDToAssetPath(sceneGuid);
+        if (string.IsNullOrEmpty(path) || !AssetDatabase.LoadAssetAtPath<SceneAsset>(path))
+        {
+            Debug.LogError($"找不到目标场景，未切换。GUID = {sceneGuid}");
+            return;
+        }
+
+        // 场景和管线可以单独改变，需分别判断。
+        if (SceneManager.GetActiveScene().path != path)
+        {
+            var scene = SceneManager.GetSceneByPath(path);
+            if (scene.isLoaded)
+            {
+                if (!SceneManager.SetActiveScene(scene))
+                    return;
+            }
+            else
+            {
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                    return;
+                scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                if (!scene.isLoaded)
+                    return;
+            }
+        }
+
+        // 单场景加载可能卸载未被引用的资源，加载完成后再取管线实例。
+        var target = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(pipelinePath);
+        if (!target)
+        {
+            Debug.LogError($"场景已打开，但无法加载管线 {pipelinePath}");
+            return;
+        }
+        if (QualitySettings.renderPipeline == target && GraphicsSettings.currentRenderPipeline == target)
             return;
 
-        var settings = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0];
-        Undo.RegisterCompleteObjectUndo(settings, "切换 URP 管线");
+        var settings = AssetDatabase.LoadMainAssetAtPath("ProjectSettings/QualitySettings.asset");
+        if (settings)
+            Undo.RegisterCompleteObjectUndo(settings, "切换 URP 管线");
         QualitySettings.renderPipeline = target;
-        EditorUtility.SetDirty(settings);
-        AssetDatabase.SaveAssetIfDirty(settings);
+        if (settings)
+        {
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssetIfDirty(settings);
+        }
+        EditorApplication.delayCall += () =>
+        {
+            if (SceneManager.GetActiveScene().path == path && GraphicsSettings.currentRenderPipeline != target)
+                Debug.LogError($"管线切换未生效，预期 {pipelinePath}，实际 {GraphicsSettings.currentRenderPipeline}");
+        };
         SceneView.RepaintAll();
         foreach (var window in Resources.FindObjectsOfTypeAll<LoyRenderDebugWindow>())
             window.Repaint();

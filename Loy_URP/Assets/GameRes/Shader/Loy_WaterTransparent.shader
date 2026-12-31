@@ -268,7 +268,9 @@ Shader "Loy/WaterTransparent"
                 half3 refractedTinted = refractedColor * waterBody;
 
                 // ---- 折射与反射按 Fresnel 混合 ----
-                half3 color = lerp(refractedTinted, reflectedColor, fresnel);
+                // Keep reflected highlights closer to their source colour.
+                half3 reflectionTint = lerp(1.0h.xxx, _BaseColor.rgb, 0.25h);
+                half3 color = lerp(refractedTinted * _BaseColor.rgb, reflectedColor * reflectionTint, fresnel);
 
                 #if !defined(_LAKE_FOAM)
                 float foamNoise = sin(input.positionWS.x * _FoamNoiseScale + _Time.y * 0.6)
@@ -286,7 +288,7 @@ Shader "Loy/WaterTransparent"
                 color += mainLight.color * spec * _SpecularStrength * mainLight.shadowAttenuation;
 
                 // ---- 微弱环境光，避免背光处全黑 ----
-                half3 ambientGI = SampleSH(normalWS) * 0.1h;
+                half3 ambientGI = SampleSH(normalWS) * 0.1h * _BaseColor.rgb;
                 color += ambientGI;
 
                 #if defined(_LAKE_FOAM)

@@ -42,12 +42,12 @@ Material:
     - _FlakeIntensity: 0.1
     - _FlakeScale: 900
     - _GeometricSpecularAA: 0.38
-    - _Metallic: 0.04
+    - _Metallic: 0.58
     - _NormalMapToggle: 0
     - _Occlusion: 1
-    - _Smoothness: 0.78
+    - _Smoothness: 0.91
     m_Colors:
-    - _BaseColor: {r: 0, g: 0.3832999, b: 0.5377358, a: 1}
+    - _BaseColor: {r: 0.09, g: 0.215, b: 0.335, a: 1}
     - _FlakeColor: {r: 1, g: 0.97, b: 0.9, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

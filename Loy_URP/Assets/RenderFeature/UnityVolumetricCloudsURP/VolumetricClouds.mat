@@ -111,17 +111,17 @@ Material:
     - _AlphaClip: 0
     - _AlphaToMask: 0
     - _AltitudeDistortion: 0.0625
-    - _AmbientProbeDimmer: 0.46
+    - _AmbientProbeDimmer: 0.085
     - _AtmosphereThickness: 1
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
     - _BumpScale: 1
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
-    - _CloudNearPlane: 1197.5183
+    - _CloudNearPlane: 1199.0387
     - _Cull: 2
     - _Cutoff: 0.5
-    - _DensityMultiplier: 0.018432
+    - _DensityMultiplier: 0.5408
     - _DetailAlbedoMapScale: 1
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
@@ -129,27 +129,27 @@ Material:
     - _EarthCurvature: 0
     - _EarthRadius: 6378100
     - _EnvironmentReflections: 1
-    - _ErosionFactor: 0.8
+    - _ErosionFactor: 0.86
     - _ErosionFactorCompensation: 1
-    - _ErosionOcclusion: 0.1
-    - _ErosionScale: 107
+    - _ErosionOcclusion: 0.6
+    - _ErosionScale: 157
     - _Exposure: 1.3
-    - _FadeInDistance: 600
-    - _FadeInStart: 400
+    - _FadeInDistance: 435.00003
+    - _FadeInStart: 290
     - _GlossMapScale: 0
     - _Glossiness: 0
     - _GlossyReflections: 0
-    - _HighestCloudAltitude: 6381300
+    - _HighestCloudAltitude: 6380750
     - _LowestCloudAltitude: 6379300
     - _MaxStep: 24
-    - _MaxStepSize: 250
+    - _MaxStepSize: 181.25
     - _MediumWindSpeed: 1
     - _Metallic: 0
     - _MicroErosionFactor: 0.5
     - _MicroErosionScale: 200
-    - _MultiScattering: 0.525
+    - _MultiScattering: 0.297
     - _NormalizationFactor: 189011.11
-    - _NumLightSteps: 2
+    - _NumLightSteps: 4
     - _NumPrimarySteps: 32
     - _OcclusionStrength: 1
     - _Parallax: 0.005
@@ -157,8 +157,8 @@ Material:
     - _QueueOffset: 0
     - _ReceiveShadows: 1
     - _Seed: 0
-    - _ShapeFactor: 0.9
-    - _ShapeScale: 5
+    - _ShapeFactor: 0.735
+    - _ShapeScale: 8.2
     - _SmallWindSpeed: 0.25
     - _Smoothness: 0.5
     - _SmoothnessTextureChannel: 0
@@ -167,11 +167,11 @@ Material:
     - _SrcBlendAlpha: 1
     - _StepSize: 0.4
     - _SunDisk: 2
-    - _SunLightDimmer: 0.19
+    - _SunLightDimmer: 0.081
     - _SunSize: 0.04
     - _SunSizeConvergence: 5
     - _Surface: 0
-    - _VerticalErosionWindDisplacement: -0.37470013
+    - _VerticalErosionWindDisplacement: -117.13885
     - _VerticalShapeNoiseOffset: 0
     - _VerticalShapeWindDisplacement: 0
     - _WorkflowMode: 1
@@ -186,7 +186,7 @@ Material:
     - _SkyTint: {r: 0.5, g: 0.5, b: 0.5, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
     - _WindDirection: {r: -0.81915206, g: -0.57357645, b: 0, a: 0}
-    - _WindVector: {r: -29.465889, g: -20.63224, b: 0, a: 0}
+    - _WindVector: {r: -6184.338, g: -4330.216, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &4204168956660823475

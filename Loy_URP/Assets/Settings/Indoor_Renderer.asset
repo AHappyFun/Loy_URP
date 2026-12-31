@@ -105,30 +105,6 @@ MonoBehaviour:
     GTAOStepCount: 4
     GTAOSpatialFilter: 0
     GTAODepthSampling: 0
---- !u!114 &-5298835949692327270
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: af24e90db4bf58443aff8888b8b7e207, type: 3}
-  m_Name: Volumetric Clouds URP
-  m_EditorClassIdentifier: VolumetricCloudsURP::VolumetricCloudsURP
-  m_Active: 0
-  material: {fileID: 2100000, guid: 3748131af20412e478461c6445c73923, type: 2}
-  renderingDebugger: 0
-  reflectionProbe: 0
-  resolutionScale: 0.5
-  upscaleMode: 0
-  preferredRenderMode: 1
-  ambientProbe: 0
-  sunAttenuation: 0
-  resetOnStart: 1
-  outputDepth: 0
-  depthTexture: 0
 --- !u!114 &-5261695898915251641
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -191,12 +167,12 @@ MonoBehaviour:
   - {fileID: 6978462706574381597}
   - {fileID: 7660457836123274701}
   - {fileID: -8886208210172211487}
-  - {fileID: -5298835949692327270}
   - {fileID: 4005599399343945071}
   - {fileID: -8791284380841931483}
   - {fileID: -7660747046090824642}
   - {fileID: -5261695898915251641}
-  m_RendererFeatureMap: ac2248b5da18035d6caaad7249c8af3a27a26c0895c31438580432804ca7ef411d52adafdb7ad860cd3dfcaad0694f6ae18e86c8b6d8ad849aea8437c7c076b66ff5695e6ebf9637250d7a106f15ff853e24a263268faf9547da062575b3fab6l
+  - {fileID: 4379417566089748395}
+  m_RendererFeatureMap: ac2248b5da18035d6caaad7249c8af3a27a26c0895c31438580432804ca7ef411d52adafdb7ad860cd3dfcaad0694f6ae18e86c8b6d8ad846ff5695e6ebf9637250d7a106f15ff853e24a263268faf9547da062575b3fab6ab9fe2bd12d1c63cl
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3
@@ -290,6 +266,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.ScreenSpaceShadows
   m_Active: 1
   m_Shader: {fileID: 4800000, guid: 0f854b35a0cf61a429bd5dcfea30eddd, type: 3}
+--- !u!114 &4379417566089748395
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 13cdb4f7d32a0df4f94a417db79a7e10, type: 3}
+  m_Name: Neural Clouds
+  m_EditorClassIdentifier: Assembly-CSharp::NeuralCloudsRenderFeature
+  m_Active: 1
+  cloudShader: {fileID: 4800000, guid: 2e4b1ef6834b3cd4599ba777885c61a6, type: 3}
+  sunShader: {fileID: 4800000, guid: 69c23143470f8d84386fc8ca6cc4ad9e, type: 3}
+  passEvent: 400
+  resolutionScale: 1
+  alwaysActive: 1
+  cloudsOnly: 1
+  windVelocity: {x: 40.57, y: 2}
+  rollingSpeed: 35.1
+  growthStrength: 0.95
+  growthSpeed: 80
 --- !u!114 &4751200078909277272
 MonoBehaviour:
   m_ObjectHideFlags: 1

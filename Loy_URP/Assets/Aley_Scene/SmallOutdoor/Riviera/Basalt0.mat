@@ -43,7 +43,7 @@ Material:
         m_Scale: {x: 0.54, y: 0.54}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: da9e471d1fd567144bf676e2e53bd328, type: 3}
+        m_Texture: {fileID: 2800000, guid: 24eb542d9ccbcb74ba3fcbc26674e84d, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailAlbedoMap:
@@ -67,7 +67,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
-        m_Texture: {fileID: 2800000, guid: c4910f535c3e1ba4f918a58d632ce0b6, type: 3}
+        m_Texture: {fileID: 2800000, guid: fb947175e9086fa45b52ffa45f6dc806, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _OcclusionMap:
@@ -145,7 +145,7 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.67, g: 0.67, b: 0.67, a: 1}
+    - _BaseColor: {r: 0.43, g: 0.44, b: 0.46, a: 1}
     - _Color: {r: 0.39215684, g: 0.39215684, b: 0.40392154, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}

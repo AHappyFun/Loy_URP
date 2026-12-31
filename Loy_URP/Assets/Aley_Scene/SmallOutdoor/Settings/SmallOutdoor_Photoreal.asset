@@ -88,6 +88,9 @@ MonoBehaviour:
   lightTransportPunctualLightCandidateCount:
     m_OverrideState: 1
     m_Value: 4
+  lightTransportRayTracingNormalBias:
+    m_OverrideState: 0
+    m_Value: 0
   patchFilteringTemporalSmoothing:
     m_OverrideState: 1
     m_Value: 0.8
@@ -166,7 +169,7 @@ MonoBehaviour:
     m_Value: 4
   densityMultiplier:
     m_OverrideState: 1
-    m_Value: 0.096
+    m_Value: 0.52
   densityCurve:
     m_OverrideState: 1
     m_Value:
@@ -204,16 +207,16 @@ MonoBehaviour:
       m_RotationOrder: 4
   shapeFactor:
     m_OverrideState: 1
-    m_Value: 0.9
+    m_Value: 0.735
   shapeScale:
     m_OverrideState: 1
-    m_Value: 5
+    m_Value: 8.2
   erosionFactor:
     m_OverrideState: 1
-    m_Value: 0.8
+    m_Value: 0.86
   erosionScale:
     m_OverrideState: 1
-    m_Value: 107
+    m_Value: 157
   erosionCurve:
     m_OverrideState: 1
     m_Value:
@@ -298,7 +301,7 @@ MonoBehaviour:
     m_Value: 1200
   altitudeRange:
     m_OverrideState: 1
-    m_Value: 2000
+    m_Value: 1450
   shapeOffset:
     m_OverrideState: 1
     m_Value: {x: 0, y: 0, z: 0}
@@ -307,7 +310,7 @@ MonoBehaviour:
     m_Value: 0
   globalSpeed:
     m_OverrideState: 1
-    m_Value: 24
+    m_Value: 4
   globalOrientation:
     m_OverrideState: 1
     m_Value: 35
@@ -328,13 +331,13 @@ MonoBehaviour:
     m_Value: 0
   ambientLightProbeDimmer:
     m_OverrideState: 1
-    m_Value: 0.46
+    m_Value: 0.085
   sunLightDimmer:
     m_OverrideState: 1
-    m_Value: 0.19
+    m_Value: 0.081
   erosionOcclusion:
     m_OverrideState: 1
-    m_Value: 0.1
+    m_Value: 0.6
   scatteringTint:
     m_OverrideState: 1
     m_Value: {r: 0.735849, g: 0.735849, b: 0.735849, a: 1}
@@ -343,7 +346,7 @@ MonoBehaviour:
     m_Value: 0.25
   multiScattering:
     m_OverrideState: 1
-    m_Value: 0.5
+    m_Value: 0.74
   shadows:
     m_OverrideState: 1
     m_Value: 1
@@ -355,7 +358,7 @@ MonoBehaviour:
     m_Value: 8000
   shadowOpacity:
     m_OverrideState: 1
-    m_Value: 1
+    m_Value: 0.34
   shadowOpacityFallback:
     m_OverrideState: 1
     m_Value: 0
@@ -370,7 +373,7 @@ MonoBehaviour:
     m_Value: 32
   numLightSteps:
     m_OverrideState: 1
-    m_Value: 2
+    m_Value: 4
   fadeInMode:
     m_OverrideState: 1
     m_Value: 0

@@ -53,10 +53,10 @@ Material:
     - _FoamNoiseStrength: 0.84
     - _FoamSpeed: 0.73
     - _FresnelMin: 0.02
-    - _FresnelPower: 5
+    - _FresnelPower: 5.5
     - _LakeFoam: 1
     - _Metallic: 0
-    - _ReflectionStrength: 0.41
+    - _ReflectionStrength: 0.39
     - _RefractionStrength: 0.018
     - _ShoreFadeDistance: 1.2
     - _Smoothness: 1
@@ -67,10 +67,10 @@ Material:
     - _WaveSpeed: 1.07
     - _ZWrite: 0
     m_Colors:
-    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
-    - _DeepColor: {r: 0.025, g: 0.19, b: 0.2, a: 1}
-    - _FoamColor: {r: 0.89, g: 0.98, b: 0.97, a: 0.92}
-    - _ShallowColor: {r: 0.32, g: 0.57, b: 0.52, a: 1}
+    - _BaseColor: {r: 0.756, g: 0.97, b: 0.751, a: 1}
+    - _DeepColor: {r: 0.065, g: 0.26, b: 0.225, a: 1}
+    - _FoamColor: {r: 0.82, g: 0.84, b: 0.77, a: 0.69}
+    - _ShallowColor: {r: 0.36, g: 0.46, b: 0.32, a: 1}
     - _ShoreRect: {r: -27.91478, g: -26.347546, b: 0.033208128, a: 0.033208128}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

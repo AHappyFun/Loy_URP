@@ -128,7 +128,7 @@ MonoBehaviour:
     resolutionScale: 0.5
     steps: 32
     maxDistance: 42.93
-    fogDensity: 0.014
+    fogDensity: 0.0075
     fogHeightStart: 0
     fogHeightFalloff: 0.24
     noiseScale: 0.1
