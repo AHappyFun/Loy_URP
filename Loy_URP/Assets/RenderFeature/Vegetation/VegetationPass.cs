@@ -10,6 +10,7 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
     const string ProfilerTag = "Loy_Vegetation";
 
     static readonly int kInstances = Shader.PropertyToID("_Instances");
+    static readonly int kIrradiance = Shader.PropertyToID("_ScreenSpaceIrradiance");
     static readonly int kVisible = Shader.PropertyToID("_Visible");
     static readonly int kInstanceCount = Shader.PropertyToID("_InstanceCount");
     static readonly int kMaxDistance = Shader.PropertyToID("_MaxDistance");
@@ -29,6 +30,10 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
     readonly ProfilingSampler m_ProfilingSamplerCull;
     readonly ProfilingSampler m_ProfilingSamplerDraw;
     int cullKernel = -1;
+    int lodKernel = -1;
+    Mesh fallbackMesh;
+    static readonly int kDistant = Shader.PropertyToID("_Distant");
+    static readonly int kLodDistance = Shader.PropertyToID("_LodDistance");
 
     class GroupGpuState
     {
@@ -36,6 +41,8 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
         public GraphicsBuffer visibleBuffer;
         public GraphicsBuffer argsBuffer;
         public Mesh mesh;
+        public Mesh distantMesh;
+        public GraphicsBuffer distantBuffer, distantArgs;
         public int cachedVersion = -1;
         public int cachedCount;
 
@@ -44,6 +51,9 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
             instanceBuffer?.Dispose();
             visibleBuffer?.Dispose();
             argsBuffer?.Dispose();
+            distantBuffer?.Dispose();
+            distantArgs?.Dispose();
+            distantBuffer = distantArgs = null;
             instanceBuffer = null;
             visibleBuffer = null;
             argsBuffer = null;
@@ -86,15 +96,18 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
             var group = groups[i];
             var state = groupStates[i];
 
-            if (state.mesh == null)
-                state.mesh = group.prototype.mesh != null ? group.prototype.mesh : VegetationMeshUtility.CreateCrossQuad();
+            if (!group.prototype.mesh && !fallbackMesh)
+                fallbackMesh = VegetationMeshUtility.CreateCrossQuad();
+            Mesh mesh = group.prototype.mesh ? group.prototype.mesh : fallbackMesh;
 
             int count = group.instances.Count;
             bool needsRebuild = state.instanceBuffer == null || state.cachedVersion != group.version || state.cachedCount != count;
-            if (!needsRebuild)
+            if (!needsRebuild && state.mesh == mesh && state.distantMesh == group.prototype.distantMesh)
                 continue;
 
             state.Dispose();
+            state.mesh = mesh;
+            state.distantMesh = group.prototype.distantMesh;
             state.cachedVersion = group.version;
             state.cachedCount = count;
 
@@ -130,6 +143,15 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
             args[3] = state.mesh.GetBaseVertex(0);
             args[4] = 0;
             state.argsBuffer.SetData(args);
+            if (state.distantMesh)
+            {
+                state.distantBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Append, count, sizeof(float) * 8);
+                state.distantArgs = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments, 1, sizeof(uint) * 5);
+                args[0] = state.distantMesh.GetIndexCount(0);
+                args[2] = state.distantMesh.GetIndexStart(0);
+                args[3] = state.distantMesh.GetBaseVertex(0);
+                state.distantArgs.SetData(args);
+            }
         }
     }
 
@@ -160,17 +182,28 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
 
             cmd.SetBufferCounterValue(state.visibleBuffer, 0);
 
-            cmd.SetComputeBufferParam(cs, cullKernel, kInstances, state.instanceBuffer);
-            cmd.SetComputeBufferParam(cs, cullKernel, kVisible, state.visibleBuffer);
+            int kernel = cullKernel;
+            if (state.distantBuffer != null)
+            {
+                if (lodKernel < 0) lodKernel = cs.FindKernel("KCullLOD");
+                kernel = lodKernel;
+                cmd.SetBufferCounterValue(state.distantBuffer, 0);
+                cmd.SetComputeBufferParam(cs, kernel, kDistant, state.distantBuffer);
+                cmd.SetComputeFloatParam(cs, kLodDistance, group.prototype.lodDistance);
+            }
+            cmd.SetComputeBufferParam(cs, kernel, kInstances, state.instanceBuffer);
+            cmd.SetComputeBufferParam(cs, kernel, kVisible, state.visibleBuffer);
             cmd.SetComputeIntParam(cs, kInstanceCount, state.cachedCount);
             cmd.SetComputeFloatParam(cs, kMaxDistance, group.prototype.maxDistance);
             cmd.SetComputeVectorParam(cs, kCamPos, camera.transform.position);
             cmd.SetComputeVectorArrayParam(cs, kFrustumPlanes, frustumPlanesScratch);
 
             int groupsX = Mathf.CeilToInt(state.cachedCount / 64f);
-            cmd.DispatchCompute(cs, cullKernel, groupsX, 1, 1);
+            cmd.DispatchCompute(cs, kernel, groupsX, 1, 1);
 
             cmd.CopyCounterValue(state.visibleBuffer, state.argsBuffer, sizeof(uint));
+            if (state.distantBuffer != null)
+                cmd.CopyCounterValue(state.distantBuffer, state.distantArgs, sizeof(uint));
         }
     }
 
@@ -202,6 +235,11 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
                 shaderPass = 0;
 
             cmd.DrawMeshInstancedIndirect(state.mesh, 0, group.prototype.material, shaderPass, state.argsBuffer, 0, mpb);
+            if (state.distantBuffer != null)
+            {
+                mpb.SetBuffer(kVisible, state.distantBuffer);
+                cmd.DrawMeshInstancedIndirect(state.distantMesh, 0, group.prototype.material, shaderPass, state.distantArgs, 0, mpb);
+            }
         }
     }
 
@@ -236,6 +274,7 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
     {
         public VegetationPass pass;
         public bool useGBuffer;
+        public TextureHandle irradiance;
     }
 
     public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
@@ -273,6 +312,12 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
             var gbuffer = resourcesData.gBuffer;
             bool hasGBuffer = gbuffer != null && gbuffer.Length > 0 && gbuffer[0].IsValid();
             drawData.useGBuffer = hasGBuffer;
+            drawData.irradiance = resourcesData.irradianceTexture;
+            if (drawData.irradiance.IsValid())
+            {
+                builder.UseTexture(drawData.irradiance, AccessFlags.Read);
+                builder.AllowGlobalStateModification(true);
+            }
 
             if (hasGBuffer)
             {
@@ -292,6 +337,8 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
 
             builder.SetRenderFunc((DrawPassData data, RasterGraphContext ctx) =>
             {
+                if (data.irradiance.IsValid())
+                    ctx.cmd.SetGlobalTexture(kIrradiance, data.irradiance);
                 data.pass.DrawIndirect(ctx.cmd, data.useGBuffer);
             });
         }
@@ -304,5 +351,7 @@ public class VegetationPass : ScriptableRenderPass, IDisposable
         foreach (var state in groupStates)
             state.Dispose();
         groupStates.Clear();
+        CoreUtils.Destroy(fallbackMesh);
+        fallbackMesh = null;
     }
 }

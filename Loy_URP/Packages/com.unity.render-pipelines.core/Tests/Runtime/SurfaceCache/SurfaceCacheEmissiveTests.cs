@@ -103,8 +103,8 @@ namespace UnityEngine.Rendering.Tests
                 Assert.AreEqual(k_ZeroSH, actual);
         }
 
-        // Emissive quad facing down. Infinite occluding plane with normal pointing up, between quad and patch.
-        // Patch below plane with normal pointing up, with pre-seeded irradiance. Rays from the patch hit backfaces.
+        // Emissive quad facing down. Occluding box around the patch, open at the bottom, with outward normals.
+        // Patch inside the box with normal pointing up, with pre-seeded irradiance. Rays from the patch hit backfaces.
         // With double sided GI, that results in black. Without, the samples never contribute, so the patch
         // keeps its existing value (see IsValidSample() in PathTracing.hlsl).
         [Test]
@@ -117,12 +117,15 @@ namespace UnityEngine.Rendering.Tests
                 halfSize: 1.0f,
                 center: new Vector3(0.0f, 2.0f, 0.0f),
                 emissiveFacesUp: false);
-            m_Scene.AddPlane(
-                albedo: Vector3.one,
-                halfSize: 100.0f,
-                center: new Vector3(0.0f, 1.0f, 0.0f),
-                normal: Vector3.up,
-                doubleSidedGI: doubleSided);
+            foreach (Vector3 outward in new[] { Vector3.up, Vector3.left, Vector3.right, Vector3.back, Vector3.forward })
+            {
+                m_Scene.AddPlane(
+                    albedo: Vector3.one,
+                    halfSize: 1.1f,
+                    center: outward,
+                    normal: outward,
+                    doubleSidedGI: doubleSided);
+            }
             m_Harness.SetPatches(
                 worldPositions: new[] { Vector3.zero },
                 worldNormals:   new[] { Vector3.up },

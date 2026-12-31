@@ -71,7 +71,7 @@ namespace UnityEngine.Experimental.Rendering
 
         static void SyncStereoTargetEye(Camera camera, bool enableXR)
         {
-            StereoTargetEyeMask current = camera.stereoTargetEyeInternal;
+            StereoTargetEyeMask current = camera.stereoTargetEye;
             StereoTargetEyeMask target;
 
             if (!enableXR)
@@ -82,7 +82,7 @@ namespace UnityEngine.Experimental.Rendering
                 target = current; // Preserve an explicit Left/Right/Both choice when XR is allowed.
 
             if (target != current)
-                camera.stereoTargetEyeInternal = target;
+                camera.stereoTargetEye = target;
         }
 
         /// <summary>

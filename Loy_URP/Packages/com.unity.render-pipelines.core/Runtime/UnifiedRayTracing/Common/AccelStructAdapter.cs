@@ -194,6 +194,7 @@ namespace UnityEngine.Rendering.UnifiedRayTracing
         void AddHeightmap(TerrainDesc terrainDesc, ref List<IdsOfInstances> instanceHandles)
         {
             var terrainMesh = TerrainToMesh.Convert(terrainDesc.terrain);
+            terrainMesh.hideFlags = HideFlags.HideAndDontSave;
             var instanceDesc = new MeshInstanceDesc(terrainMesh);
             instanceDesc.localToWorldMatrix = terrainDesc.localToWorldMatrix;
             instanceDesc.mask = terrainDesc.mask;

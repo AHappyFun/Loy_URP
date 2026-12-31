@@ -76,7 +76,7 @@ namespace UnityEngine.Rendering
             m_Curve = new AnimationCurve(keys);
             m_ZeroValue = zeroValue;
             m_Loop = loop;
-            m_Range = bounds.magnitude;
+            m_Range = bounds.y - bounds.x;
             length = keys.Length;
             SetDirty();
         }
@@ -200,7 +200,10 @@ namespace UnityEngine.Rendering
             int r = m_Curve.AddKey(time, value);
 
             if (r > -1)
+            {
+                length = m_Curve.length;
                 SetDirty();
+            }
 
             return r;
         }
@@ -227,6 +230,7 @@ namespace UnityEngine.Rendering
         public void RemoveKey(int index)
         {
             m_Curve.RemoveKey(index);
+            length = m_Curve.length;
             SetDirty();
         }
 

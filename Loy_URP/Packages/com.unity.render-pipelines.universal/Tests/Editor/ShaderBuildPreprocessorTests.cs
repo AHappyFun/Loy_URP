@@ -410,15 +410,24 @@ namespace ShaderStrippingAndPrefiltering
         [Test]
         public void TestGetSupportedShaderFeaturesFromAsset_LightFalloff()
         {
-            m_TestHelper.urpAsset.lightFalloffMode = LightFalloffMode.InverseSquared;
-            ShaderFeatures actual = m_TestHelper.GetSupportedShaderFeaturesFromAsset();
-            ShaderFeatures expected = m_TestHelper.defaultURPAssetFeatures;
-            m_TestHelper.AssertShaderFeaturesAndReset(expected, actual);
+            var lightFalloffSettings = GraphicsSettings.GetRenderPipelineSettings<URPLightFalloffSettings>();
+            LightFalloffMode previousLightFalloffMode = lightFalloffSettings.lightFalloffMode;
+            try
+            {
+                lightFalloffSettings.lightFalloffMode = LightFalloffMode.InverseSquared;
+                ShaderFeatures actual = m_TestHelper.GetSupportedShaderFeaturesFromAsset();
+                ShaderFeatures expected = m_TestHelper.defaultURPAssetFeatures;
+                m_TestHelper.AssertShaderFeaturesAndReset(expected, actual);
 
-            m_TestHelper.urpAsset.lightFalloffMode = LightFalloffMode.Quadratic;
-            actual = m_TestHelper.GetSupportedShaderFeaturesFromAsset();
-            expected = m_TestHelper.defaultURPAssetFeatures | ShaderFeatures.LightFalloffQuadratic;
-            m_TestHelper.AssertShaderFeaturesAndReset(expected, actual);
+                lightFalloffSettings.lightFalloffMode = LightFalloffMode.Quadratic;
+                actual = m_TestHelper.GetSupportedShaderFeaturesFromAsset();
+                expected = m_TestHelper.defaultURPAssetFeatures | ShaderFeatures.LightFalloffQuadratic;
+                m_TestHelper.AssertShaderFeaturesAndReset(expected, actual);
+            }
+            finally
+            {
+                lightFalloffSettings.lightFalloffMode = previousLightFalloffMode;
+            }
         }
 
         [Test]
@@ -878,6 +887,29 @@ namespace ShaderStrippingAndPrefiltering
         }
 
         [Test]
+        public void TestStripUnusedPostProcessingVariants_ScreenSpaceLensFlare_WithoutBloom()
+        {
+            AssertVolumeFeaturesFromProfile(profile =>
+            {
+                var lensFlare = profile.Add<ScreenSpaceLensFlare>(overrides: true);
+                lensFlare.intensity.Override(1f);
+            }, VolumeFeatures.BloomLQ);
+        }
+
+        [Test]
+        public void TestStripUnusedPostProcessingVariants_ScreenSpaceLensFlare_WithInactiveBloom()
+        {
+            AssertVolumeFeaturesFromProfile(profile =>
+            {
+                var lensFlare = profile.Add<ScreenSpaceLensFlare>(overrides: true);
+                lensFlare.intensity.Override(1f);
+                var bloom = profile.Add<Bloom>(overrides: true);
+                bloom.intensity.Override(0f);
+                bloom.highQualityFiltering.Override(true);
+            }, VolumeFeatures.BloomHQ);
+        }
+
+        [Test]
         public void TestStripUnusedPostProcessingVariants_InactiveFeatures_AreNotReturned()
         {
             AssertVolumeFeaturesFromProfile(profile =>
@@ -892,6 +924,7 @@ namespace ShaderStrippingAndPrefiltering
                 profile.Add<MotionBlur>(overrides: true);
                 profile.Add<PaniniProjection>(overrides: true);
                 profile.Add<ChromaticAberration>(overrides: true);
+                profile.Add<ScreenSpaceLensFlare>(overrides: true);
             }, VolumeFeatures.None);
         }
 

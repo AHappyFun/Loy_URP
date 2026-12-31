@@ -101,10 +101,10 @@ namespace UnityEngine.Rendering
             outMat.m22 = ortho.m22 * rhs.m22 + ortho.m23 * rhs.m32;
             outMat.m23 = ortho.m22 * rhs.m23 + ortho.m23 * rhs.m33;
 
-            outMat.m30 = rhs.m20;
-            outMat.m31 = rhs.m21;
-            outMat.m32 = rhs.m22;
-            outMat.m33 = rhs.m23;
+            outMat.m30 = rhs.m30;
+            outMat.m31 = rhs.m31;
+            outMat.m32 = rhs.m32;
+            outMat.m33 = rhs.m33;
 
             return outMat;
         }
@@ -128,10 +128,10 @@ namespace UnityEngine.Rendering
             outMat.m22 = ortho.m22 * rhs.m22 + ortho.m23 * rhs.m32;
             outMat.m23 = ortho.m22 * rhs.m23 + ortho.m23 * rhs.m33;
 
-            outMat.m30 = rhs.m20;
-            outMat.m31 = rhs.m21;
-            outMat.m32 = rhs.m22;
-            outMat.m33 = rhs.m23;
+            outMat.m30 = rhs.m30;
+            outMat.m31 = rhs.m31;
+            outMat.m32 = rhs.m32;
+            outMat.m33 = rhs.m33;
             return outMat;
         }
 
@@ -145,7 +145,7 @@ namespace UnityEngine.Rendering
         /// <returns>Returns the matrix that is the result of the multiplication.</returns>
         public static Matrix4x4 MultiplyOrthoMatrix(Matrix4x4 ortho, Matrix4x4 rhs, bool centered)
         {
-            return centered ? MultiplyGenericOrthoMatrix(ortho, rhs) : MultiplyOrthoMatrixCentered(ortho, rhs);
+            return centered ? MultiplyOrthoMatrixCentered(ortho, rhs) : MultiplyGenericOrthoMatrix(ortho, rhs);
         }
 
         /// <summary>

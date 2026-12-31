@@ -87,7 +87,7 @@ namespace UnityEngine.Rendering
 
         void UpdateReadOnlyCollection()
         {
-            m_Panels.Sort();
+            m_Panels.StableSort(Comparer<DebugUI.Panel>.Default.Compare);
             m_ReadOnlyPanels = m_Panels.AsReadOnly();
         }
 

@@ -126,5 +126,29 @@ namespace UnityEditor.Rendering.Tests
 
             debugDisplaySettingsUI.UnregisterDebug();
         }
+
+        [Test]
+        public void PanelsWithSameGroupIndex_KeepCreationOrder()
+        {
+            const int k_PanelCount = 20;
+            try
+            {
+                for (int i = 0; i < k_PanelCount; ++i)
+                    DebugManager.instance.GetPanel("StableOrder" + i, createIfNull: true, groupIndex: 0);
+
+                int previousIndex = -1;
+                for (int i = 0; i < k_PanelCount; ++i)
+                {
+                    int index = DebugManager.instance.PanelIndex("StableOrder" + i);
+                    Assert.Greater(index, previousIndex, $"Panel StableOrder{i} is out of creation order.");
+                    previousIndex = index;
+                }
+            }
+            finally
+            {
+                for (int i = 0; i < k_PanelCount; ++i)
+                    DebugManager.instance.RemovePanel("StableOrder" + i);
+            }
+        }
     }
 }

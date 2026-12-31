@@ -29,6 +29,12 @@ Shader "Loy/WaterTransparent"
         _ShoreFadeDistance("Shore Fade Distance", Range(0, 5)) = 1.2
 
         [Header(Foam)]
+        [Toggle(_LAKE_FOAM)] _LakeFoam("Baked Shore Foam", Float) = 0
+        [NoScaleOffset] _ShoreMap("Waterline Distance", 2D) = "white" {}
+        [NoScaleOffset] _FoamPattern("Foam Pattern", 2D) = "white" {}
+        _ShoreRect("World XZ Origin and Inverse Size", Vector) = (0,0,1,1)
+        _FoamSpeed("Foam Speed", Range(0, 3)) = 1
+        _FoamBreakup("Near Foam Breakup", Range(0, 1)) = 0.85
         _FoamColor("Foam Color", Color) = (0.9, 0.95, 1, 1)
         _FoamDistance("Foam Distance", Range(0.01, 3)) = 0.35
         _FoamNoiseScale("Foam Noise Scale", Range(0, 60)) = 14
@@ -62,6 +68,9 @@ Shader "Loy/WaterTransparent"
             half4 _ShallowColor;
             half4 _DeepColor;
             half4 _FoamColor;
+            float4 _ShoreRect;
+            half _FoamSpeed;
+            half _FoamBreakup;
             half _Smoothness;
             half _BumpScale;
             half _RefractionStrength;
@@ -99,6 +108,7 @@ Shader "Loy/WaterTransparent"
             #pragma vertex WaterVert
             #pragma fragment WaterFrag
             #pragma multi_compile_fog
+            #pragma shader_feature_local_fragment _LAKE_FOAM
             #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ LOY_RENDER_DEBUG
@@ -109,6 +119,8 @@ Shader "Loy/WaterTransparent"
             #include "LoyRenderDebug.hlsl"
 
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
+            TEXTURE2D(_ShoreMap); SAMPLER(sampler_ShoreMap);
+            TEXTURE2D(_FoamPattern); SAMPLER(sampler_FoamPattern);
             TEXTURE2D(_WaterReflectionTex); SAMPLER(sampler_WaterReflectionTex);
 
             struct Attributes
@@ -258,13 +270,14 @@ Shader "Loy/WaterTransparent"
                 // ---- 折射与反射按 Fresnel 混合 ----
                 half3 color = lerp(refractedTinted, reflectedColor, fresnel);
 
-                // ---- 边界泡沫：水越浅（贴岸/贴物体）泡沫越多，噪波做不规则边缘 ----
+                #if !defined(_LAKE_FOAM)
                 float foamNoise = sin(input.positionWS.x * _FoamNoiseScale + _Time.y * 0.6)
                                 * sin(input.positionWS.z * _FoamNoiseScale - _Time.y * 0.4);
                 half foam = 1.0 - saturate(waterDepth / _FoamDistance);
                 foam += foamNoise * _FoamNoiseStrength;
                 foam = smoothstep(0.0, 1.0, foam);
                 color = lerp(color, _FoamColor.rgb, foam * _FoamColor.a);
+                #endif
 
                 // ---- 主光镜面高光（太阳反光）----
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
@@ -275,6 +288,46 @@ Shader "Loy/WaterTransparent"
                 // ---- 微弱环境光，避免背光处全黑 ----
                 half3 ambientGI = SampleSH(normalWS) * 0.1h;
                 color += ambientGI;
+
+                #if defined(_LAKE_FOAM)
+                // World-space intersection distance in metres. Use level zero to keep
+                // narrow contact lines intact when looking across the lake.
+                float2 xz = input.positionWS.xz;
+                float2 shoreUV = (xz - _ShoreRect.xy) * _ShoreRect.zw;
+                float dist = SAMPLE_TEXTURE2D_LOD(_ShoreMap, sampler_ShoreMap, shoreUV, 0).r * 4.0;
+                float width = max(0.01, _FoamDistance);
+                float t = _Time.y * _FoamSpeed;
+                float2 uv = xz * (_FoamNoiseScale * 0.025);
+                float2 drift = float2(0.014, -0.008) * t;
+                float2 flow = SAMPLE_TEXTURE2D(_FoamPattern, sampler_FoamPattern, uv * 0.41 + drift).rb;
+                half3 a = SAMPLE_TEXTURE2D(_FoamPattern, sampler_FoamPattern, uv + drift + flow * 0.062).rgb;
+                float2 fineUV = float2(uv.x + uv.y, uv.y - uv.x) * 1.42 - drift;
+                half3 b = SAMPLE_TEXTURE2D(_FoamPattern, sampler_FoamPattern, fineUV + a.rb * 0.052).rgb;
+                float surge = sin(1.65 * t + dot(xz, float2(0.84, 1.31)) + a.r * 3.0);
+                float reach = width * max(0.18, 0.78 + surge * 0.16 +
+                    _FoamNoiseStrength * (1.55 * flow.x + a.r + 0.5 * b.r - 1.525));
+                float u = dist / reach;
+                float aa = clamp(fwidth(dist) / reach, 0.02, 0.45);
+                half core = 1.0 - smoothstep(0.035, 0.22 + aa, u);
+                half lace = smoothstep(0.33, 0.76, a.g * 0.28 + b.g * 0.54 +
+                    b.b * 0.38 + a.r * 0.36 + flow.x * 0.26);
+                half wash = 1.0 - smoothstep(0.12, 1.0 + aa, u);
+                half rim = 1.0 - smoothstep(0.02, 0.13 + aa, abs(u - 0.72));
+                half coverage = saturate(core * 0.64 + wash * (lace + 0.09) +
+                    rim * smoothstep(0.44, 0.74, b.r) * 0.5);
+                // Separate small rafts of foam up close. Keep the original
+                // filtered coverage when the waterline occupies only a few pixels.
+                half closeUp = 1.0 - smoothstep(4.0, 13.0, distance(_WorldSpaceCameraPos, input.positionWS));
+                half patches = smoothstep(0.39, 0.62, flow.x * 0.56 + a.r * 0.44);
+                half flecks = smoothstep(0.48, 0.83, b.g * 0.42 + b.b * 0.52 + a.g * 0.39 + a.r * 0.38);
+                half contact = 1.0 - smoothstep(0.0, 0.125 + aa, u);
+                half sparse = contact * (0.28 + 0.44 * patches) +
+                    wash * patches * (flecks + 0.16 * lace) + rim * patches * b.b * 0.32;
+                coverage = lerp(coverage, saturate(sparse), closeUp * _FoamBreakup);
+                half3 litFoam = _FoamColor.rgb * (0.48h + 0.35h * mainLight.color *
+                    saturate(mainLight.direction.y) * mainLight.shadowAttenuation);
+                color = lerp(color, litFoam, coverage * _FoamColor.a);
+                #endif
 
                 #if defined(LOY_RENDER_DEBUG)
                     UNITY_BRANCH if (_LoyRenderDebugMode != LOY_DEBUG_NONE)

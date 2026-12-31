@@ -466,7 +466,12 @@ namespace UnityEngine.Rendering
             // ExternalGPUProfiler.EndGPUCapture();
         }
 
-        static void VoxelizeMesh(Mesh mesh, Matrix4x4 instanceTransform, Matrix4x4[] instanceTransforms, int instanceCount, MaterialPropertyBlock props, List<GraphicsBuffer> deferredBufferRemovals, CommandBuffer cmd)
+        static int GetGlobalIlluminationMeshLod(MeshRenderer renderer, Mesh mesh)
+        {
+            return Mathf.Min(renderer.globalIlluminationMeshLod, mesh.lodCount - 1);
+        }
+
+        static void VoxelizeMesh(Mesh mesh, int meshLod, Matrix4x4 instanceTransform, Matrix4x4[] instanceTransforms, int instanceCount, MaterialPropertyBlock props, List<GraphicsBuffer> deferredBufferRemovals, CommandBuffer cmd)
         {
             var shaderPassIndex = VoxelizeShaderPassIndex.NonInstancedMesh;
             if (instanceTransforms != null)
@@ -503,23 +508,24 @@ namespace UnityEngine.Rendering
                 var topology = submesh.topology;
                 if (topology is MeshTopology.Triangles or MeshTopology.Quads)
                 {
+                    int indexCount = (int)mesh.GetIndexCount(subMeshIdx, meshLod);
                     int vertexCount, topologyInt;
                     if (topology == MeshTopology.Triangles)
                     {
                         topologyInt = 0;
-                        vertexCount = submesh.indexCount;
+                        vertexCount = indexCount;
                     }
                     else
                     {
                         topologyInt = 1;
-                        Debug.Assert(submesh.indexCount % 4 == 0);
-                        int quadCount = submesh.indexCount / 4;
+                        Debug.Assert(indexCount % 4 == 0);
+                        int quadCount = indexCount / 4;
                         const int verticesPerQuad = 6;
                         vertexCount = quadCount * verticesPerQuad;
                     }
 
                     props.SetInt(_IndexBufferTopology, topologyInt);
-                    props.SetInt(_IndexBufferOffset, submesh.indexStart);
+                    props.SetInt(_IndexBufferOffset, (int)mesh.GetIndexStart(subMeshIdx, meshLod));
                     props.SetInt(_VertexBufferOffset, submesh.baseVertex);
                     for (int axisIdx = 0; axisIdx < 3; ++axisIdx)
                     {
@@ -582,7 +588,8 @@ namespace UnityEngine.Rendering
                         if (!renderer.TryGetComponent<MeshFilter>(out var meshFilter) || meshFilter.sharedMesh == null)
                             continue;
 
-                        VoxelizeMesh(meshFilter.sharedMesh, renderer.transform.localToWorldMatrix, null, 1, props, deferredBufferRemovals, cmd);
+                        var mesh = meshFilter.sharedMesh;
+                        VoxelizeMesh(mesh, GetGlobalIlluminationMeshLod(renderer, mesh), renderer.transform.localToWorldMatrix, null, 1, props, deferredBufferRemovals, cmd);
                     }
                 }
             }
@@ -625,7 +632,8 @@ namespace UnityEngine.Rendering
                                 treeMatrices[i] = prototype.instances[i].transform;
                             }
 
-                            VoxelizeMesh(mesh, prototype.transform, treeMatrices, treeMatrices.Length, props, deferredBufferRemovals, cmd);
+                            // The lighting bake uses Mesh LOD 0 for terrain trees.
+                            VoxelizeMesh(mesh, 0, prototype.transform, treeMatrices, treeMatrices.Length, props, deferredBufferRemovals, cmd);
                         }
                     }
                 }

@@ -16,3 +16,4 @@ The render graph system is a set of APIs you can use to write a custom scriptabl
 
 - [Creating a custom render pipeline](srp-custom.md)
 - [RTHandle system](rthandle-system.md)
+- [Upscaler framework](upscaler-framework.md)

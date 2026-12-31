@@ -177,6 +177,43 @@ namespace UnityEditor.Rendering.Universal.Tools
             }
         }
 
+        // Reports its items once the test finishes the scan, like the asset converters do after the Search service
+        // indexed the project, and throws when converting the first one
+        class ThrowingConvertConverter : IRenderPipelineConverter
+        {
+            public static ThrowingConvertConverter instance;
+
+            Action<List<IRenderPipelineConverterItem>> m_OnScanFinish;
+
+            public ThrowingConvertConverter()
+            {
+                instance = this;
+            }
+
+            public void Scan(Action<List<IRenderPipelineConverterItem>> onScanFinish)
+            {
+                m_OnScanFinish = onScanFinish;
+            }
+
+            public void FinishScan()
+            {
+                m_OnScanFinish(new List<IRenderPipelineConverterItem>
+                {
+                    new TestConverterItem { name = "ThrowingItem", info = "ThrowingInfo" },
+                    new TestConverterItem { name = "NextItem", info = "NextInfo" }
+                });
+            }
+
+            public Status Convert(IRenderPipelineConverterItem item, out string message)
+            {
+                if (item.name == "ThrowingItem")
+                    throw new InvalidOperationException("Convert failed");
+
+                message = null;
+                return Status.Success;
+            }
+        }
+
         [Test]
         public void ScanToFile_WritesScannedItemsWithoutConverting()
         {
@@ -401,6 +438,46 @@ namespace UnityEditor.Rendering.Universal.Tools
         }
 #endif
 
+#if PPV2_EXISTS
+        [Test]
+        public void PPv2ConverterConvert_PrefabInstanceWithVolumeOnChild_ConvertsThePrefabSource()
+        {
+            const string prefabPath = "Assets/PPv2ChildVolumeTest.prefab";
+            const string scenePath = "Assets/PPv2ChildVolumeTest.unity";
+
+            try
+            {
+                var root = new GameObject("Root");
+                var child = new GameObject("Child");
+                child.transform.SetParent(root.transform);
+                child.AddComponent<UnityEngine.Rendering.PostProcessing.PostProcessVolume>();
+                var prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+                UnityEngine.Object.DestroyImmediate(root);
+
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                Assert.IsTrue(EditorSceneManager.SaveScene(scene, scenePath));
+                var item = new RenderPipelineConverterAssetItem(GlobalObjectId.GetGlobalObjectIdSlow(instance).ToString());
+
+                var converter = new PPv2Converter();
+                converter.BeforeConvert();
+                var status = converter.Convert(item, out var message);
+                converter.AfterConvert();
+
+                Assert.AreEqual(Status.Success, status, message);
+                var prefabChild = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath).transform.GetChild(0);
+                Assert.IsNotNull(prefabChild.GetComponent<UnityEngine.Rendering.Volume>(),
+                    "The Volume on a child of the prefab must be converted in the prefab source.");
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                AssetDatabase.DeleteAsset(prefabPath);
+                AssetDatabase.DeleteAsset(scenePath);
+            }
+        }
+#endif
+
 #if !PIXEL_PERFECT_2D_EXISTS
         // Without the Pixel Perfect package the Pixel Perfect Camera converter has nothing to search for.
         [Test]
@@ -606,6 +683,73 @@ namespace UnityEditor.Rendering.Universal.Tools
             }
         }
 
+        // Moves each object it converts to another layer, which unlike the name of a prefab root is kept on import
+        class LayerAssetsConverter : NoQueriesAssetsConverter
+        {
+            public const int convertedLayer = 4;
+
+            protected override Status ConvertObject(UnityEngine.Object obj, StringBuilder message)
+            {
+                ((GameObject)obj).layer = convertedLayer;
+                EditorUtility.SetDirty(obj);
+                return Status.Success;
+            }
+        }
+
+        // Returns the id of the prefab without keeping a reference to it, so that it can be unloaded
+        static string CreatePrefabAsset(string path)
+        {
+            var go = new GameObject("Prefab");
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
+            UnityEngine.Object.DestroyImmediate(go);
+            return GlobalObjectId.GetGlobalObjectIdSlow(prefab).ToString();
+        }
+
+        // Opening a scene, to convert an object in it or after the conversion, unloads converted prefabs that are not saved
+        [TestCase(true, TestName = "{m}(Prefab converted first)")]
+        [TestCase(false, TestName = "{m}(Prefab converted last)")]
+        public void Convert_PrefabAndObjectInClosedScene_KeepsThePrefabConversion(bool prefabFirst)
+        {
+            const string prefabPath = "Assets/ConverterPrefabBeforeClosedSceneTest.prefab";
+            const string scenePath = "Assets/ConverterPrefabBeforeClosedSceneTest.unity";
+
+            try
+            {
+                var prefabGidString = CreatePrefabAsset(prefabPath);
+
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var go = new GameObject("Cube");
+                Assert.IsTrue(EditorSceneManager.SaveScene(scene, scenePath));
+                var sceneObjectGidString = GlobalObjectId.GetGlobalObjectIdSlow(go).ToString();
+
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+                var converter = new LayerAssetsConverter();
+                var prefabItem = new RenderPipelineConverterAssetItem(prefabGidString);
+                var sceneObjectItem = AssetsConverter.CreateAssetItem(new SearchItem(sceneObjectGidString) { label = "/Cube" });
+
+                converter.BeforeConvert();
+                if (prefabFirst)
+                    Assert.AreEqual(Status.Success, converter.Convert(prefabItem, out _));
+                Assert.AreEqual(Status.Success, converter.Convert(sceneObjectItem, out _));
+                if (!prefabFirst)
+                    Assert.AreEqual(Status.Success, converter.Convert(prefabItem, out _));
+                converter.AfterConvert();
+
+                // Like returning to the scene the conversion started from
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+                Assert.AreEqual(LayerAssetsConverter.convertedLayer, AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath).layer,
+                    "Opening a scene during or after the conversion must not discard the conversion of a prefab.");
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                AssetDatabase.DeleteAsset(prefabPath);
+                AssetDatabase.DeleteAsset(scenePath);
+            }
+        }
+
         [Test]
         public void ParametricToFreeformLightUpgraderCreateItem_ObjectInClosedScene_CreatesItemFromSearchResult()
         {
@@ -722,6 +866,20 @@ namespace UnityEditor.Rendering.Universal.Tools
             Assert.IsFalse(ok);
         }
 
+        [Test]
+        public void RunInBatchMode_ConverterThrowsWhileConverting_CompletesAndReportsError()
+        {
+            LogAssert.Expect(LogType.Exception, "InvalidOperationException: Convert failed");
+
+            string result = null;
+            Converters.RunInBatchMode(new List<Type> { typeof(ThrowingConvertConverter) }, output => result = output);
+            ThrowingConvertConverter.instance.FinishScan();
+
+            Assert.IsNotNull(result, "A converter that throws must not leave the batch hanging.");
+            StringAssert.Contains($"- Error\t{nameof(ThrowingConvertConverter)}\tThrowingItem\tThrowingInfo\tConvert failed", result);
+            StringAssert.Contains($"- Success\t{nameof(ThrowingConvertConverter)}\tNextItem\tNextInfo", result);
+        }
+
         public static IEnumerable<TestCaseData> TestCases()
         {
             yield return new TestCaseData(
@@ -807,6 +965,34 @@ namespace UnityEditor.Rendering.Universal.Tools
         {
             var actualTypes = Converters.FilterConverters(containerName, filterList, filterModeIsInclusive);
             CollectionAssert.AreEquivalent(expectedTypes, actualTypes);
+        }
+
+        [Test]
+        public void FilterConverters_ReturnsConvertersSortedByElementInfoOrderThenByName()
+        {
+            var types = (IList<Type>)Converters.FilterConverters("BuiltInToURP", new List<string>(), false);
+
+            // Verify relative ordering based on ElementInfo.Order values:
+            // RenderSettings (int.MinValue) < Material (100) < AnimationClip (110) < PPv2 (int.MaxValue)
+            var renderSettingsIndex = types.IndexOf(typeof(BuiltInToURP3DRenderSettingsConverter));
+            var materialIndex = types.IndexOf(typeof(BuiltInToURP3DMaterialUpgrader));
+            var readonlyMaterialIndex = types.IndexOf(typeof(BuiltInToURP3DReadonlyMaterialConverter));
+            var animationClipIndex = types.IndexOf(typeof(AnimationClipConverter));
+            var ppv2Index = types.IndexOf(typeof(PPv2Converter));
+
+            Assert.That(renderSettingsIndex, Is.LessThan(materialIndex),
+                "RenderSettings (Order=int.MinValue) should come before Material (Order=100)");
+            Assert.That(renderSettingsIndex, Is.LessThan(readonlyMaterialIndex),
+                "RenderSettings (Order=int.MinValue) should come before ReadonlyMaterial (Order=100)");
+            Assert.That(materialIndex, Is.LessThan(animationClipIndex),
+                "Material (Order=100) should come before AnimationClip (Order=110)");
+            Assert.That(animationClipIndex, Is.LessThan(ppv2Index),
+                "AnimationClip (Order=110) should come before PPv2 (Order=int.MaxValue)");
+
+            // Verify name tiebreaker for converters with same Order value (100):
+            // "Material Reference Converter" < "Material Shader Converter"
+            Assert.That(readonlyMaterialIndex, Is.LessThan(materialIndex),
+                "ReadonlyMaterial (Name='Material Reference Converter') should come before Material (Name='Material Shader Converter') when Order is equal");
         }
 
         [Test]

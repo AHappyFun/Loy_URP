@@ -2,7 +2,6 @@ using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
-using UnityEngine.Scripting;
 
 #if UNITY_EDITOR
 using UnityEditor;
@@ -74,7 +73,6 @@ public class STPUpscalerContext : IUpscalerContext
 #if UNITY_EDITOR
 [UpscalerUnsupportedBuildTarget(graphicsDeviceTypes = new[] { GraphicsDeviceType.OpenGLES3 })]
 #endif
-[Preserve]
 public class STPIUpscaler : AbstractUpscaler
 {
     /// <summary>Unique string ID for this upscaler. See <see cref="upscalerId" />.</summary>

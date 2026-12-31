@@ -1,4 +1,5 @@
 #pragma kernel KCull
+#pragma kernel KCullLOD USE_DISTANT_MESH
 
 struct VegetationInstance
 {
@@ -18,6 +19,10 @@ struct VegetationVisible
 
 StructuredBuffer<VegetationInstance> _Instances;
 AppendStructuredBuffer<VegetationVisible> _Visible;
+#ifdef USE_DISTANT_MESH
+AppendStructuredBuffer<VegetationVisible> _Distant;
+float _LodDistance;
+#endif
 
 uint _InstanceCount;
 float _MaxDistance;
@@ -36,7 +41,11 @@ bool SphereInFrustum(float3 center, float radius)
 }
 
 [numthreads(64, 1, 1)]
+#ifdef USE_DISTANT_MESH
+void KCullLOD(uint3 id : SV_DispatchThreadID)
+#else
 void KCull(uint3 id : SV_DispatchThreadID)
+#endif
 {
     uint i = id.x;
     if (i >= _InstanceCount)
@@ -52,7 +61,15 @@ void KCull(uint3 id : SV_DispatchThreadID)
         return;
 
     VegetationVisible v;
-    v.positionScale = float4(inst.position, inst.scale);
+    // Stagger transitions so a whole planting bed never switches in one frame.
+    float variation = frac(inst.seed * 0.000013721);
+    float fade = saturate((_MaxDistance - dist) / max(0.01, _MaxDistance * .12));
+    v.positionScale = float4(inst.position, inst.scale * smoothstep(0, 1, fade));
     v.rotSeedPad = float4(inst.rotationY, asfloat(inst.seed), 0, 0);
-    _Visible.Append(v);
+#ifdef USE_DISTANT_MESH
+    if (dist > _LodDistance * lerp(.87, 1.13, variation))
+        _Distant.Append(v);
+    else
+#endif
+        _Visible.Append(v);
 }

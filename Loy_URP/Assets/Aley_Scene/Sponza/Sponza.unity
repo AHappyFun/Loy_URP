@@ -2099,7 +2099,7 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 0.98038596, b: 0.9019424, a: 1}
+  m_Color: {r: 1, g: 0.97698724, b: 0.89187706, a: 1}
   m_Intensity: 1.8
   m_Range: 10
   m_SpotAngle: 30
@@ -2162,7 +2162,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1322270052}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.10988068, y: 0.8267913, z: -0.5236865, w: 0.17347871}
+  m_LocalRotation: {x: 0.11672613, y: 0.82899123, z: -0.5222034, w: 0.16264144}
   m_LocalPosition: {x: -1.128, y: 1.555, z: -0.722}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -2744,7 +2744,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StylizedSky.SkyLightController
   _directionalLight: {fileID: 1322270054}
   _skyController: {fileID: 1675420067}
-  _timeOfDay: 12
+  _timeOfDay: 11.9
   _orientationAtNoon: -64.700035
   _orientationAtNight: -90
   _azimuthOffset: 156.30002

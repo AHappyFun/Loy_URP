@@ -320,10 +320,10 @@ namespace UnityEngine.Rendering.Universal
         /// <summary>
         /// Screen Space irradiance texture.
         /// </summary>
-        internal TextureHandle irradianceTexture
+        public TextureHandle irradianceTexture
         {
             get => CheckAndGetTextureHandle(ref _irradianceTexture);
-            set => CheckAndSetTextureHandle(ref _irradianceTexture, value);
+            internal set => CheckAndSetTextureHandle(ref _irradianceTexture, value);
         }
         private TextureHandle _irradianceTexture;
 

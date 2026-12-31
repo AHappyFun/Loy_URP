@@ -264,6 +264,27 @@ namespace UnityEngine.Rendering.Utils.Tests
             Assert.AreEqual(3, list[2]);
         }
 
+        [Test]
+        public void SortedList_KeepsInsertionOrderOfEqualItems()
+        {
+            // More than 16 items, where List<T>.Sort stops being an insertion sort.
+            const int k_Count = 30;
+            var items = Enumerable.Range(0, k_Count).Select(i => (key: i % 2, id: i)).ToArray();
+            var expected = items.OrderBy(x => x.key).ToArray(); // OrderBy is stable
+
+            var addedOneByOne = new ObservableList<(int key, int id)>(0, (x, y) => x.key.CompareTo(y.key));
+            foreach (var item in items)
+                addedOneByOne.Add(item);
+            CollectionAssert.AreEqual(expected, addedOneByOne);
+
+            var addedAsRange = new ObservableList<(int key, int id)>(0, (x, y) => x.key.CompareTo(y.key));
+            addedAsRange.AddRange(items);
+            CollectionAssert.AreEqual(expected, addedAsRange);
+
+            var constructed = new ObservableList<(int key, int id)>(items, (x, y) => x.key.CompareTo(y.key));
+            CollectionAssert.AreEqual(expected, constructed);
+        }
+
         // Test for constructor with custom comparison and sorting
         [Test]
         public void ConstructorWithComparison_SortsItems_WhenComparisonProvided()
@@ -487,6 +508,74 @@ namespace UnityEngine.Rendering.Utils.Tests
 
             // Assert
             AssertRangeAddedEvents(list, expectedFinalList, expectedEvents, events);
+        }
+
+        public static IEnumerable<TestCaseData> TestCasesAddDuplicates
+        {
+            get
+            {
+                yield return new TestCaseData(
+                        new[] { 5 }, (Action<ObservableList<int>>)(list => list.Add(5)), null,
+                        new[] { 5, 5 },
+                        new[] { (1, 5) })
+                    .SetName("AddDuplicate_NoComparison_ReportsAppendedIndex");
+
+                yield return new TestCaseData(
+                        new int[] { }, (Action<ObservableList<int>>)(list => list.Add(5, 5)), null,
+                        new[] { 5, 5 },
+                        new[] { (0, 5), (1, 5) })
+                    .SetName("AddParamsDuplicates_NoComparison_ReportsEachAppendedIndex");
+
+                yield return new TestCaseData(
+                        new[] { 3, 5 }, (Action<ObservableList<int>>)(list => list.Add(5)), k_Ascending,
+                        new[] { 3, 5, 5 },
+                        new[] { (2, 5) })
+                    .SetName("AddDuplicate_Sort_ReportsIndexAfterEqualItems");
+
+                yield return new TestCaseData(
+                        new[] { 5 }, (Action<ObservableList<int>>)(list => list.Insert(0, 5)), k_Ascending,
+                        new[] { 5, 5 },
+                        new[] { (1, 5) })
+                    .SetName("InsertDuplicate_Sort_ReportsIndexAfterEqualItems");
+
+                yield return new TestCaseData(
+                        new[] { 5 }, (Action<ObservableList<int>>)(list => list.AddRange(new[] { 5, 5 })), null,
+                        new[] { 5, 5, 5 },
+                        new[] { (1, 5), (2, 5) })
+                    .SetName("AddRangeDuplicates_NoComparison_ReportsDistinctIndices");
+
+                yield return new TestCaseData(
+                        new[] { 5 }, (Action<ObservableList<int>>)(list => list.AddRange(new[] { 5, 5 })), k_Ascending,
+                        new[] { 5, 5, 5 },
+                        new[] { (1, 5), (2, 5) })
+                    .SetName("AddRangeDuplicates_Sort_ReportsDistinctIndices");
+
+                yield return new TestCaseData(
+                        new[] { 7, 7 }, (Action<ObservableList<int>>)(list => list.InsertRange(1, new[] { 7, 7 })), null,
+                        new[] { 7, 7, 7, 7 },
+                        new[] { (1, 7), (2, 7) })
+                    .SetName("InsertRangeDuplicates_NoComparison_ReportsDistinctIndices");
+
+                yield return new TestCaseData(
+                        new[] { 1, 5 }, (Action<ObservableList<int>>)(list => list.InsertRange(0, new[] { 5, 1 })), k_Ascending,
+                        new[] { 1, 1, 5, 5 },
+                        new[] { (3, 5), (1, 1) })
+                    .SetName("InsertRangeDuplicates_Sort_ReportsDistinctIndices");
+            }
+        }
+
+        [Test, TestCaseSource(nameof(TestCasesAddDuplicates))]
+        public void AddDuplicates_ItemAdded_ReportsInsertionIndex(int[] init, Action<ObservableList<int>> modify, Comparison<int> comparison,
+            int[] expectedFinalList, (int index, int item)[] expectedEvents)
+        {
+            var list = new UnityEngine.Rendering.ObservableList<int>(init, comparison: comparison);
+            var events = new List<(int index, int item)>();
+            list.ItemAdded += (sender, args) => events.Add((args.index, args.item));
+
+            modify(list);
+
+            AssertRangeAddedEvents(list, expectedFinalList, expectedEvents, events);
+            CollectionAssert.AreEqual(expectedEvents, events);
         }
 
         static void AssertRangeAddedEvents(UnityEngine.Rendering.ObservableList<int> list,

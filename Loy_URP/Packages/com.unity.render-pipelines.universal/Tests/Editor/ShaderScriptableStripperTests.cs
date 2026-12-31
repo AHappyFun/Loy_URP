@@ -522,6 +522,7 @@ namespace ShaderStrippingAndPrefiltering
             StripInvalidVariants_TerrainHoles(shader, expectedTerrainHoles, expectedTerrainHolesWithAlphaTestOn);
             TestStripInvalidVariants_Shadows(shader, expectedSoftShadows);
             TestStripInvalidVariants_AdditionalLights(shader);
+            TestStripInvalidVariants_GTAODepthSource(shader);
         }
 
         public void TestStripInvalidVariants_HDR(Shader shader)
@@ -707,6 +708,54 @@ namespace ShaderStrippingAndPrefiltering
             helper.AreEqual(shader != null, helper.stripper.StripInvalidVariants_AdditionalLights(ref helper.data));
         }
 
+        public void TestStripInvalidVariants_GTAODepthSource(Shader shader)
+        {
+            bool isCorrectShader = shader == Shader.Find("Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion");
+            TestHelper helper;
+            string depthNormalsKeyword = ScreenSpaceAmbientOcclusionKeywords.k_SourceDepthNormalsKeyword;
+            string[] gtaoKeywords =
+            {
+                ScreenSpaceAmbientOcclusionKeywords.k_GTAOModeKeyword,
+                ScreenSpaceAmbientOcclusionKeywords.k_GTAODepthPyramidKeyword,
+            };
+            string[] reconstructedNormalsKeywords =
+            {
+                ScreenSpaceAmbientOcclusionKeywords.k_SourceDepthLowKeyword,
+                ScreenSpaceAmbientOcclusionKeywords.k_SourceDepthMediumKeyword,
+                ScreenSpaceAmbientOcclusionKeywords.k_SourceDepthHighKeyword,
+            };
+
+            foreach (var gtaoKeyword in gtaoKeywords)
+            {
+                // Invalid: GTAO with a reconstructed normals source
+                foreach (var sourceKeyword in reconstructedNormalsKeywords)
+                {
+                    helper = new TestHelper(shader, ShaderFeatures.None);
+                    helper.data.IsHDRShaderVariantValid = true;
+                    TestHelper.s_EnabledKeywords = new List<string> { gtaoKeyword, sourceKeyword };
+                    helper.AreEqual(isCorrectShader, helper.stripper.StripInvalidVariants_GTAODepthSource(ref helper.data));
+                    helper.AreEqual(isCorrectShader, helper.stripper.StripInvalidVariants(ref helper.data));
+                }
+
+                // Valid: GTAO with the normals texture
+                helper = new TestHelper(shader, ShaderFeatures.None);
+                helper.data.IsHDRShaderVariantValid = true;
+                TestHelper.s_EnabledKeywords = new List<string> { gtaoKeyword, depthNormalsKeyword };
+                helper.IsFalse(helper.stripper.StripInvalidVariants_GTAODepthSource(ref helper.data));
+                helper.IsFalse(helper.stripper.StripInvalidVariants(ref helper.data));
+            }
+
+            // Valid: SSAO with a reconstructed normals source
+            foreach (var sourceKeyword in reconstructedNormalsKeywords)
+            {
+                helper = new TestHelper(shader, ShaderFeatures.None);
+                helper.data.IsHDRShaderVariantValid = true;
+                TestHelper.s_EnabledKeywords = new List<string> { sourceKeyword };
+                helper.IsFalse(helper.stripper.StripInvalidVariants_GTAODepthSource(ref helper.data));
+                helper.IsFalse(helper.stripper.StripInvalidVariants(ref helper.data));
+            }
+        }
+
         /*****************************************************
          * Unsupported Variants
          *****************************************************/
@@ -837,6 +886,7 @@ namespace ShaderStrippingAndPrefiltering
 
             TestStripUnusedFeatures_DebugDisplay(shader);
             TestStripUnusedFeatures_ScreenCoordOverride(shader);
+            TestStripUnusedFeatures_ReflectionProbeRotation(shader);
             TestStripUnusedFeatures_PunctualLightShadows(shader);
             TestStripUnusedFeatures_FoveatedRendering(shader);
             TestStripUnusedFeatures_DeferredRendering(shader);
@@ -920,6 +970,50 @@ namespace ShaderStrippingAndPrefiltering
             TestHelper.s_EnabledKeywords = new List<string>() {ShaderKeywordStrings.SCREEN_COORD_OVERRIDE};
             TestHelper.s_PassKeywords = new List<string>() {ShaderKeywordStrings.SCREEN_COORD_OVERRIDE};
             helper.AreEqual(shader != null, helper.stripper.StripUnusedFeatures_ScreenCoordOverride(ref helper.data));
+        }
+
+        public void TestStripUnusedFeatures_ReflectionProbeRotation(Shader shader)
+        {
+            TestHelper helper;
+
+            helper = new TestHelper(shader, ShaderFeatures.None);
+            helper.data.stripReflectionProbeRotationVariants = false;
+            helper.IsFalse(helper.stripper.StripUnusedFeatures_ReflectionProbeRotation(ref helper.data));
+
+            helper = new TestHelper(shader, ShaderFeatures.None);
+            helper.data.stripReflectionProbeRotationVariants = false;
+            TestHelper.s_EnabledKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            TestHelper.s_PassKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            helper.IsFalse(helper.stripper.StripUnusedFeatures_ReflectionProbeRotation(ref helper.data));
+
+            helper = new TestHelper(shader, ShaderFeatures.None);
+            helper.data.stripReflectionProbeRotationVariants = false;
+            TestHelper.s_PassKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            helper.AreEqual(shader != null, helper.stripper.StripUnusedFeatures_ReflectionProbeRotation(ref helper.data));
+
+            helper = new TestHelper(shader, ShaderFeatures.None);
+            helper.data.stripReflectionProbeRotationVariants = true;
+            TestHelper.s_PassKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            helper.IsFalse(helper.stripper.StripUnusedFeatures_ReflectionProbeRotation(ref helper.data));
+
+            helper = new TestHelper(shader, ShaderFeatures.None);
+            helper.data.stripReflectionProbeRotationVariants = true;
+            TestHelper.s_EnabledKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            TestHelper.s_PassKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            helper.AreEqual(shader != null, helper.stripper.StripUnusedFeatures_ReflectionProbeRotation(ref helper.data));
+
+            // A dynamic keyword resolves at runtime, so its single variant must be kept
+            helper = new TestHelper(shader, ShaderFeatures.None);
+            helper.data.stripReflectionProbeRotationVariants = false;
+            TestHelper.s_PassKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            TestHelper.s_DynamicKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            helper.IsFalse(helper.stripper.StripUnusedFeatures_ReflectionProbeRotation(ref helper.data));
+
+            helper = new TestHelper(shader, ShaderFeatures.None);
+            helper.data.stripReflectionProbeRotationVariants = true;
+            TestHelper.s_PassKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            TestHelper.s_DynamicKeywords = new List<string>() {ShaderKeywordStrings.ReflectionProbeRotation};
+            helper.IsFalse(helper.stripper.StripUnusedFeatures_ReflectionProbeRotation(ref helper.data));
         }
 
         public void TestStripUnusedFeatures_PunctualLightShadows(Shader shader)
@@ -2476,7 +2570,7 @@ namespace ShaderStrippingAndPrefiltering
 
             helper = new TestHelper(shader, ShaderFeatures.LightFalloffQuadratic);
             TestHelper.s_PassKeywords = new List<string>() { ShaderKeywordStrings.LightFalloffQuadratic };
-            helper.IsFalse(helper.stripper.StripUnusedFeatures_LightFalloffQuadratic(ref helper.featureStripTool));
+            helper.AreEqual(shader != null, helper.stripper.StripUnusedFeatures_LightFalloffQuadratic(ref helper.featureStripTool));
 
             helper = new TestHelper(shader, ShaderFeatures.LightFalloffQuadratic);
             TestHelper.s_EnabledKeywords = new List<string>() { ShaderKeywordStrings.LightFalloffQuadratic };

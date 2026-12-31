@@ -4,15 +4,15 @@ param(
     [int]$TimeoutSec = 180
 )
 $ErrorActionPreference = 'Stop'
-$uri = "http://localhost:29520"
+$uri = "http://127.0.0.1:8080/mcp"
 $h = @{ "Content-Type" = "application/json"; "Accept" = "application/json, text/event-stream" }
 
 $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"dsh-agent","version":"1.0"}}}'
 $r = Invoke-WebRequest -Uri $uri -Method Post -Headers $h -Body $init -TimeoutSec $TimeoutSec -UseBasicParsing
-$sid = $r.Headers["Mcp-Session-Id"]
+$sid = [string]($r.Headers["Mcp-Session-Id"] | Select-Object -First 1)
 if ($sid) { $h["Mcp-Session-Id"] = $sid }
 
-try { Invoke-WebRequest -Uri $uri -Method Post -Headers $h -Body '{"jsonrpc":"2.0","method":"notifications/initialized"}' -TimeoutSec $TimeoutSec -UseBasicParsing | Out-Null } catch {}
+Invoke-WebRequest -Uri $uri -Method Post -Headers $h -Body '{"jsonrpc":"2.0","method":"notifications/initialized"}' -TimeoutSec $TimeoutSec -UseBasicParsing | Out-Null
 
 $argsObj = $Arguments | ConvertFrom-Json
 $params = @{ name = $Tool; arguments = $argsObj }

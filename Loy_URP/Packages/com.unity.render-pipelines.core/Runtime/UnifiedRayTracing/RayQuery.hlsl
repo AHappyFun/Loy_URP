@@ -10,7 +10,7 @@
 #endif
 
 // Default candidate front face accessor. Backends that don't support querying the triangle front face during
-// traversal (see RayQueryHardware.hlsl for PS5) override this macro before this point.
+// traversal (see RayQueryHardware.hlsl) override this macro before this point.
 #if !defined(UNIFIED_RT_CANDIDATE_TRIANGLE_FRONTFACE)
 #define UNIFIED_RT_CANDIDATE_TRIANGLE_FRONTFACE(rayQuery) (rayQuery.CandidateTriangleFrontFace())
 #endif

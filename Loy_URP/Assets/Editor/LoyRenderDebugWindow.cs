@@ -1,5 +1,7 @@
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 internal enum LoyRenderDebugMode
 {
@@ -86,12 +88,58 @@ internal sealed class LoyRenderDebugWindow : EditorWindow
 
     void OnEnable()
     {
-        minSize = new Vector2(330f, 285f);
+        minSize = new Vector2(330f, 350f);
         LoyRenderDebugState.Apply();
+    }
+
+    const string Outdoor = "9fc8755e60adeda4ca53677d3c0584d5";
+    const string Indoor = "f8a15f3ade8a46bda8f3e1c9a26e44e8";
+
+    [MenuItem("Tools/Loy/Render Asset/室外")]
+    static void UseOutdoor() => SwitchPipeline(Outdoor);
+
+    [MenuItem("Tools/Loy/Render Asset/室内")]
+    static void UseIndoor() => SwitchPipeline(Indoor);
+
+    [MenuItem("Tools/Loy/Render Asset/室外", true)]
+    [MenuItem("Tools/Loy/Render Asset/室内", true)]
+    static bool CanSwitch() => !EditorApplication.isPlayingOrWillChangePlaymode;
+
+    static void SwitchPipeline(string guid)
+    {
+        var target = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
+            AssetDatabase.GUIDToAssetPath(guid));
+        if (!target)
+        {
+            Debug.LogError($"找不到 URP 管线资源，未切换。GUID = {guid}");
+            return;
+        }
+        if (QualitySettings.renderPipeline == target)
+            return;
+
+        var settings = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0];
+        Undo.RegisterCompleteObjectUndo(settings, "切换 URP 管线");
+        QualitySettings.renderPipeline = target;
+        EditorUtility.SetDirty(settings);
+        AssetDatabase.SaveAssetIfDirty(settings);
+        SceneView.RepaintAll();
+        foreach (var window in Resources.FindObjectsOfTypeAll<LoyRenderDebugWindow>())
+            window.Repaint();
     }
 
     void OnGUI()
     {
+        EditorGUILayout.Space(6f);
+        var current = GraphicsSettings.currentRenderPipeline;
+        EditorGUILayout.LabelField($"当前管线  {(current ? current.name : "Built-in")}", EditorStyles.boldLabel);
+        using (new EditorGUI.DisabledScope(!CanSwitch()))
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            if (GUILayout.Button("室外"))
+                UseOutdoor();
+            if (GUILayout.Button("室内"))
+                UseIndoor();
+        }
         EditorGUILayout.Space(8f);
         EditorGUILayout.LabelField("Loy Rendering Debug", EditorStyles.boldLabel);
         EditorGUILayout.HelpBox(

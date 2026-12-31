@@ -1,5 +1,5 @@
-[mcp_servers.ai-game-developer]
+[mcp_servers.unityMCP]
 enabled = true
 startup_timeout_sec = 30
 tool_timeout_sec = 300
-url = "http://localhost:29520"
+url = "http://127.0.0.1:8080/mcp"

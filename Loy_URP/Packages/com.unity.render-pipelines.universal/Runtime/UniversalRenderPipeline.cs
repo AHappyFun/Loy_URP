@@ -14,10 +14,6 @@ using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Profiling;
 using static UnityEngine.Camera;
 
-#if ENABLE_WINDOW_ABSTRACTION && PLATFORM_SUPPORTS_PER_WINDOW_TRANSPARENCY
-using UnityEngine.Windowing;
-#endif
-
 namespace UnityEngine.Rendering.Universal
 {
     /// <summary>
@@ -1552,12 +1548,18 @@ namespace UnityEngine.Rendering.Universal
                 format = xr.renderTargetDesc.graphicsFormat,
                 bindMS = xr.renderTargetDesc.msaaSamples > 1 && !UniversalRenderer.PlatformRequiresExplicitMsaaResolve(),
             };
+            baseCameraData.backbufferColor.isMemoryless = IsXRSurfaceMemoryless(
+                xr.renderTargetDesc.memoryless, xr.renderTargetDesc.msaaSamples, RenderTextureMemoryless.Color);
+
             baseCameraData.backbufferDepth = baseCameraData.backbufferColor;
             baseCameraData.backbufferDepth.format = xr.renderTargetDesc.depthStencilFormat;
+            baseCameraData.backbufferDepth.isMemoryless = IsXRSurfaceMemoryless(
+                xr.renderTargetDesc.memoryless, xr.renderTargetDesc.msaaSamples, RenderTextureMemoryless.Depth);
 
             // Update cameraData cameraTargetDescriptor for XR. This descriptor is mainly used for configuring intermediate screen space textures
             var originalTargetDesc = baseCameraData.cameraTargetDescriptor;
             baseCameraData.cameraTargetDescriptor = xr.renderTargetDesc;
+            baseCameraData.cameraTargetDescriptor.memoryless = RenderTextureMemoryless.None;
             if (baseCameraData.isHdrEnabled)
             {
                 baseCameraData.cameraTargetDescriptor.graphicsFormat = originalTargetDesc.graphicsFormat;
@@ -1929,7 +1931,7 @@ namespace UnityEngine.Rendering.Universal
                 : Vector2.one;
 
 #if ENABLE_WINDOW_ABSTRACTION && PLATFORM_SUPPORTS_PER_WINDOW_TRANSPARENCY && !UNITY_EDITOR
-            bool needsAlphaChannel = WindowingTransparency.IsGameWindowTransparent(cameraData.camera.targetDisplay);
+            bool needsAlphaChannel = WindowingTransparencyBridge.IsGameWindowTransparent(cameraData.camera.targetDisplay);
 #else
             bool needsAlphaChannel = Graphics.preserveFramebufferAlpha;
 #endif
@@ -2809,6 +2811,11 @@ namespace UnityEngine.Rendering.Universal
         internal static bool IsBackbufferDepthMemorylessActive()
             => SystemInfo.supportsBackbufferDepthMemoryless
                && UnityEngineInternal.MemorylessManager.isDepthMemoryless;
+
+        internal static bool IsXRSurfaceMemoryless(RenderTextureMemoryless memoryless, int msaaSamples, RenderTextureMemoryless nonMsaaBit)
+            => msaaSamples > 1
+                ? (memoryless & RenderTextureMemoryless.MSAA) != 0
+                : (memoryless & nonMsaaBit) != 0;
 
         /// <summary>
         /// Checks if the hardware (main display and platform) and the render pipeline support HDR.

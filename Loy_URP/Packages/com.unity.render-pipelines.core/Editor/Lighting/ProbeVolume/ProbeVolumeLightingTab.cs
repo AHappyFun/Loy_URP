@@ -286,7 +286,10 @@ namespace UnityEngine.Rendering
             var debugWindow = EditorWindow.GetWindow<DebugWindow>();
             debugWindow.titleContent = DebugWindow.s_TitleContent;
             debugWindow.Show();
-            DebugManager.instance.RequestPanelSelection(ProbeReferenceVolume.k_DebugPanelName);
+
+            // The panel is only registered when APV is active, so the debugger may open without it.
+            if (DebugManager.instance.FindPanelIndex(ProbeReferenceVolume.k_DebugPanelName) != -1)
+                DebugManager.instance.RequestPanelSelection(ProbeReferenceVolume.k_DebugPanelName);
 #endif
         }
 

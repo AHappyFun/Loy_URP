@@ -1158,8 +1158,8 @@ namespace UnityEngine.Rendering
             get => m_Value;
             set
             {
-                m_Value.x = Mathf.Max(value.x, min);
-                m_Value.y = Mathf.Min(value.y, max);
+                m_Value.x = Mathf.Clamp(value.x, min, max);
+                m_Value.y = Mathf.Clamp(value.y, min, max);
             }
         }
 
@@ -1229,8 +1229,8 @@ namespace UnityEngine.Rendering
             get => m_Value;
             set
             {
-                m_Value.x = Mathf.Max(value.x, min);
-                m_Value.y = Mathf.Min(value.y, max);
+                m_Value.x = Mathf.Clamp(value.x, min, max);
+                m_Value.y = Mathf.Clamp(value.y, min, max);
             }
         }
 
@@ -1550,7 +1550,7 @@ namespace UnityEngine.Rendering
             unchecked
             {
                 if (value != null)
-                    hash = 23 * CoreUtils.GetTextureHash(value);
+                    hash = hash * 23 + CoreUtils.GetTextureHash(value);
             }
 
             return hash;
@@ -1582,7 +1582,7 @@ namespace UnityEngine.Rendering
             unchecked
             {
                 if (value != null)
-                    hash = 23 * CoreUtils.GetTextureHash(value);
+                    hash = hash * 23 + CoreUtils.GetTextureHash(value);
             }
 
             return hash;
@@ -1614,7 +1614,7 @@ namespace UnityEngine.Rendering
             unchecked
             {
                 if (value != null)
-                    hash = 23 * CoreUtils.GetTextureHash(value);
+                    hash = hash * 23 + CoreUtils.GetTextureHash(value);
             }
 
             return hash;
@@ -1646,7 +1646,7 @@ namespace UnityEngine.Rendering
             unchecked
             {
                 if (value != null)
-                    hash = 23 * CoreUtils.GetTextureHash(value);
+                    hash = hash * 23 + CoreUtils.GetTextureHash(value);
             }
 
             return hash;
@@ -1680,7 +1680,7 @@ namespace UnityEngine.Rendering
             unchecked
             {
                 if (value != null)
-                    hash = 23 * CoreUtils.GetTextureHash(value);
+                    hash = hash * 23 + CoreUtils.GetTextureHash(value);
             }
 
             return hash;
@@ -1712,7 +1712,7 @@ namespace UnityEngine.Rendering
             unchecked
             {
                 if (value != null)
-                    hash = 23 * CoreUtils.GetTextureHash(value);
+                    hash = hash * 23 + CoreUtils.GetTextureHash(value);
             }
 
             return hash;
@@ -1745,7 +1745,7 @@ namespace UnityEngine.Rendering
             unchecked
             {
                 if (value != null)
-                    hash = 23 * CoreUtils.GetTextureHash(value);
+                    hash = hash * 23 + CoreUtils.GetTextureHash(value);
             }
 
             return hash;
@@ -1777,7 +1777,7 @@ namespace UnityEngine.Rendering
             unchecked
             {
                 if (value != null)
-                    hash = 23 * CoreUtils.GetTextureHash(value);
+                    hash = hash * 23 + CoreUtils.GetTextureHash(value);
             }
 
             return hash;

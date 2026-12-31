@@ -114,6 +114,7 @@ namespace UnityEditor.Rendering
             RefreshEditors();
 
             // Keep track of undo/redo to redraw the inspector when that happens
+            Undo.undoRedoPerformed -= OnUndoRedoPerformed;
             Undo.undoRedoPerformed += OnUndoRedoPerformed;
         }
 

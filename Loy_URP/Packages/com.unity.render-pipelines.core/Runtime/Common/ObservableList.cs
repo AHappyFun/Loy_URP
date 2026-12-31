@@ -149,9 +149,7 @@ namespace UnityEngine.Rendering
         /// <param name="item">Item to add to the list.</param>
         public void Add(T item)
         {
-            m_List.Add(item);
-            Sort();
-            OnEvent(ItemAdded, m_List.IndexOf(item), item);
+            OnEvent(ItemAdded, InsertItem(m_List.Count, item), item);
         }
 
         /// <summary>
@@ -170,22 +168,7 @@ namespace UnityEngine.Rendering
         /// <param name="items">Items to add to the list.</param>
         public void AddRange(IEnumerable<T> items)
         {
-            if (items is IList<T> added)
-            {
-                m_List.AddRange(added);
-                Sort();
-                OnItemsAdded(added);
-            }
-            else
-            {
-                using (UnityEngine.Pool.ListPool<T>.Get(out var buffer))
-                {
-                    buffer.AddRange(items);
-                    m_List.AddRange(buffer);
-                    Sort();
-                    OnItemsAdded(buffer);
-                }
-            }
+            InsertRange(m_List.Count, items);
         }
 
         /// <summary>
@@ -195,9 +178,7 @@ namespace UnityEngine.Rendering
         /// <param name="item">Item to insert in the list.</param>
         public void Insert(int index, T item)
         {
-            m_List.Insert(index, item);
-            Sort();
-            OnEvent(ItemAdded, m_Comparison == null ? index : m_List.IndexOf(item), item);
+            OnEvent(ItemAdded, InsertItem(index, item), item);
         }
 
         /// <summary>
@@ -207,34 +188,70 @@ namespace UnityEngine.Rendering
         /// <param name="items">Items to insert in the list.</param>
         public void InsertRange(int index, IEnumerable<T> items)
         {
-            if (items is IList<T> inserted)
+            using (UnityEngine.Pool.ListPool<T>.Get(out var buffer))
+            using (UnityEngine.Pool.ListPool<int>.Get(out var indices))
             {
-                m_List.InsertRange(index, inserted);
-                Sort();
-                OnItemsAdded(inserted);
-            }
-            else
-            {
-                using (UnityEngine.Pool.ListPool<T>.Get(out var buffer))
+                buffer.AddRange(items);
+                if (m_Comparison == null)
                 {
-                    buffer.AddRange(items);
                     m_List.InsertRange(index, buffer);
-                    Sort();
-                    OnItemsAdded(buffer);
+                    for (int i = 0; i < buffer.Count; i++)
+                        indices.Add(index + i);
                 }
+                else
+                {
+                    if ((uint)index > (uint)m_List.Count)
+                        throw new ArgumentOutOfRangeException(nameof(index));
+
+                    Sort();
+                    foreach (var item in buffer)
+                    {
+                        int insertIndex = FindSortedInsertIndex(item);
+                        m_List.Insert(insertIndex, item);
+                        // Keep the indices reported for earlier items pointing at their final positions.
+                        for (int i = 0; i < indices.Count; i++)
+                        {
+                            if (indices[i] >= insertIndex)
+                                indices[i]++;
+                        }
+                        indices.Add(insertIndex);
+                    }
+                }
+
+                for (int i = 0; i < buffer.Count; i++)
+                    OnEvent(ItemAdded, indices[i], buffer[i]);
             }
         }
 
-        void OnItemsAdded(IList<T> items)
+        int InsertItem(int index, T item)
         {
-            // For sorted lists, we must use IndexOf after sorting to find actual position
-            // For unsorted lists with duplicates, IndexOf still returns first match, which may be wrong
-            // but this is the best we can do without tracking original indices
-            for (int i = 0; i < items.Count; i++)
+            if (m_Comparison != null)
             {
-                var item = items[i];
-                OnEvent(ItemAdded, m_List.IndexOf(item), item);
+                if ((uint)index > (uint)m_List.Count)
+                    throw new ArgumentOutOfRangeException(nameof(index));
+
+                Sort();
+                index = FindSortedInsertIndex(item);
             }
+
+            m_List.Insert(index, item);
+            return index;
+        }
+
+        // Upper bound, so a new item goes after the items that compare equal to it.
+        int FindSortedInsertIndex(T item)
+        {
+            int low = 0;
+            int high = m_List.Count;
+            while (low < high)
+            {
+                int mid = low + (high - low) / 2;
+                if (m_Comparison(m_List[mid], item) <= 0)
+                    low = mid + 1;
+                else
+                    high = mid;
+            }
+            return low;
         }
 
         /// <summary>
@@ -321,7 +338,26 @@ namespace UnityEngine.Rendering
         {
             if (m_Comparison != null)
             {
-                m_List.Sort(m_Comparison);
+                m_List.StableSort(m_Comparison);
+            }
+        }
+    }
+
+    static class StableSortExtensions
+    {
+        // List<T>.Sort is unstable and reorders equal items once the list exceeds 16 elements
+        internal static void StableSort<T>(this List<T> list, Comparison<T> comparison)
+        {
+            for (int i = 1; i < list.Count; ++i)
+            {
+                var item = list[i];
+                int j = i - 1;
+                while (j >= 0 && comparison(list[j], item) > 0)
+                {
+                    list[j + 1] = list[j];
+                    --j;
+                }
+                list[j + 1] = item;
             }
         }
     }

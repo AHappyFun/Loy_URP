@@ -83,6 +83,9 @@ namespace UnityEngine.Rendering.Universal
         PostProcess m_PostProcess;
         ColorGradingLutPass m_ColorGradingLutPassRenderGraph;
         
+        Texture2DArray m_BlackViewSlices;
+        RTHandle m_BlackViewSlicesHandle;
+
         // Temporary to ensure Unified Deformer works. Remove when Animation Package Lands.
         ComputeBuffer m_UnifiedDeform = null;
         internal ComputeBuffer unifiedDeform
@@ -396,18 +399,15 @@ namespace UnityEngine.Rendering.Universal
                 // pending Screen.SetMSAASamples request hasn't been applied yet (deferred reallocation).
                 int numSamples = Screen.currentBackbufferMSAASamples;
 
-                //NOTE: Careful what you use here as many of the properties bake-in the camera rect so for example
-                //cameraData.cameraTargetDescriptor.width is the width of the rectangle but not the actual render target
-                //same with cameraData.camera.pixelWidth
-                output.importInfo.width = Screen.width;
-                output.importInfo.height = Screen.height;
+                output.importInfo.width = cameraData.backbufferWidth;
+                output.importInfo.height = cameraData.backbufferHeight;
                 output.importInfo.volumeDepth = 1;
                 output.importInfo.msaaSamples = numSamples;
                 output.importInfo.format = cameraData.cameraTargetDescriptor.graphicsFormat;
 
                 output.importInfoDepth = output.importInfo;
                 output.importInfoDepth.format = SystemInfo.GetGraphicsFormat(DefaultFormat.DepthStencil);
-                output.importInfoDepth.isMemoryless = UniversalRenderPipeline.IsBackbufferDepthMemorylessActive();
+                output.importInfoDepth.isMemoryless = cameraData.backbufferDepth.isMemoryless;
             }
 
             return output;
@@ -515,6 +515,8 @@ namespace UnityEngine.Rendering.Universal
             CreateCameraSortingLayerTexture(renderGraph, cameraTargetDescriptor);
 
             CreateRenderingLayersTexture(renderGraph, width, height);
+
+            ImportBlackViewSlices(renderGraph);
 
             // Create the attachments
             if (cameraData.renderType == CameraRenderType.Base) // require intermediate textures
@@ -649,6 +651,7 @@ namespace UnityEngine.Rendering.Universal
             desc.graphicsFormat = RendererLighting.GetRenderTextureFormat();
             desc.autoGenerateMips = false;
             desc.msaaSamples = descriptor.msaaSamples;
+            UseXRViewSlices(ref desc);
             bool useNormals = false;
 
             for (int i = 0; i < resourceData.normalsTexture.Length; ++i)
@@ -676,6 +679,7 @@ namespace UnityEngine.Rendering.Universal
                     normalsDepthDesc.autoGenerateMips = false;
                     normalsDepthDesc.msaaSamples = descriptor.msaaSamples;
                     normalsDepthDesc.depthStencilFormat = CoreUtils.GetDefaultDepthStencilFormat();
+                    UseXRViewSlices(ref normalsDepthDesc);
 
                     resourceData.normalsDepth = UniversalRenderer.CreateRenderGraphTexture(renderGraph, normalsDepthDesc, "_NormalDepth", false, FilterMode.Bilinear);
                 }
@@ -691,6 +695,7 @@ namespace UnityEngine.Rendering.Universal
             var desc = new RenderTextureDescriptor(width, height);
             desc.graphicsFormat = RendererLighting.GetRenderTextureFormat();
             desc.autoGenerateMips = false;
+            UseXRViewSlices(ref desc);
 
             for (int i = 0; i < resourceData.lightTextures.Length; ++i)
             {
@@ -707,6 +712,56 @@ namespace UnityEngine.Rendering.Universal
 #endif
                 }
             }
+        }
+
+        // Single-pass XR draws and samples the lighting buffers once per view, so they need a slice per view.
+        void UseXRViewSlices(ref RenderTextureDescriptor desc)
+        {
+#if ENABLE_VR && ENABLE_XR_MODULE
+            var xr = frameData.Get<UniversalCameraData>().xr;
+            if (xr.enabled && xr.singlePassEnabled)
+            {
+                desc.dimension = TextureDimension.Tex2DArray;
+                desc.volumeDepth = xr.viewCount;
+            }
+#endif
+        }
+
+        void ImportBlackViewSlices(RenderGraph renderGraph)
+        {
+#if ENABLE_VR && ENABLE_XR_MODULE
+            var xr = frameData.Get<UniversalCameraData>().xr;
+            if (!xr.enabled || !xr.singlePassEnabled)
+                return;
+
+            if (m_BlackViewSlices == null || m_BlackViewSlices.depth != xr.viewCount)
+            {
+                ReleaseBlackViewSlices();
+
+                m_BlackViewSlices = new Texture2DArray(1, 1, xr.viewCount, GraphicsFormat.R8G8B8A8_UNorm, TextureCreationFlags.None)
+                {
+                    name = "Renderer2D Black View Slices",
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                var black = new[] { new Color32(0, 0, 0, 255) };
+                for (int i = 0; i < xr.viewCount; ++i)
+                {
+                    m_BlackViewSlices.SetPixels32(black, i);
+                }
+                m_BlackViewSlices.Apply(false, true);
+                m_BlackViewSlicesHandle = RTHandles.Alloc(m_BlackViewSlices);
+            }
+
+            frameData.Get<Universal2DResourceData>().blackViewSlicesTexture = renderGraph.ImportTexture(m_BlackViewSlicesHandle);
+#endif
+        }
+
+        void ReleaseBlackViewSlices()
+        {
+            m_BlackViewSlicesHandle?.Release();
+            m_BlackViewSlicesHandle = null;
+            CoreUtils.Destroy(m_BlackViewSlices);
+            m_BlackViewSlices = null;
         }
 
         void CreateShadowTextures(RenderGraph renderGraph, int width, int height)
@@ -762,6 +817,7 @@ namespace UnityEngine.Rendering.Universal
                 var desc = new RenderTextureDescriptor(width, height);
                 desc.graphicsFormat = RenderingLayerUtils.GetFormat(m_Renderer2DData.renderingLayersMaskSize);
                 desc.autoGenerateMips = false;
+                UseXRViewSlices(ref desc);
 
                 resourceData.renderingLayersTexture = UniversalRenderer.CreateRenderGraphTexture(renderGraph, desc, CameraRenderingLayerMaskPass.k_RenderingLayersTextureName, true);
             }
@@ -804,7 +860,7 @@ namespace UnityEngine.Rendering.Universal
             UniversalResourceData resourceData = frameData.Get<CommonResourceData>();
             UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
             TextureDesc textureDesc = new TextureDesc(descriptor);
-            DrawScreenSpaceUIPass.ConfigureOffscreenUITextureDesc(ref textureDesc);
+            DrawScreenSpaceUIPass.ConfigureOffscreenUITextureDesc(ref textureDesc, cameraData);
             RenderingUtils.ReAllocateHandleIfNeeded(ref s_OffscreenUIColorHandle, textureDesc, name: "_OverlayUITexture");
 
             // Clear the texture to avoid stale data from previous frames
@@ -1375,6 +1431,7 @@ namespace UnityEngine.Rendering.Universal
             m_DrawOverlayUIPass?.Dispose();
             m_PostProcess?.Dispose();
             m_RenderingLayerMaskPass.Dispose();
+            ReleaseBlackViewSlices();
             m_ColorGradingLutPassRenderGraph?.Cleanup();
 
             s_RenderGraphCameraColorHandles[0]?.Release();

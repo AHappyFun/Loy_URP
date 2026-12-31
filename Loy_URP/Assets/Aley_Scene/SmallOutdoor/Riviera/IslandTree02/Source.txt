@@ -1,0 +1,5 @@
+Island Tree 02 — Poly Haven
+https://polyhaven.com/a/island_tree_02
+Rico Cilliers and Rob Tuytel. CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+Converted from 1K glTF, simplified with meshoptimizer. The leaves use the transparent PNG diffuse texture. All materials use Loy/DeferredLit.

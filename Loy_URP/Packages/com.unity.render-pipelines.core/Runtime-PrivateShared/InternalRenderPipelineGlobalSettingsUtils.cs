@@ -8,12 +8,12 @@ namespace Unity.RenderPipelines.Core.Runtime.Shared
         internal static bool TryMigrateRenderingLayersToTagManager<T>(string[] renderingLayerNames)
             where T : RenderPipeline
         {
-            return Bridge.RenderPipelineEditorUtilityBridge.TryMigrateRenderingLayersToTagManager<T>(renderingLayerNames);
+            return RenderPipelineEditorUtilityBridge.TryMigrateRenderingLayersToTagManager<T>(renderingLayerNames);
         }
 
         internal static void ClearMigratedRenderPipelines()
         {
-            Bridge.RenderPipelineEditorUtilityBridge.ClearMigratedRenderPipelines();
+            RenderPipelineEditorUtilityBridge.ClearMigratedRenderPipelines();
         }
     }
 #endif

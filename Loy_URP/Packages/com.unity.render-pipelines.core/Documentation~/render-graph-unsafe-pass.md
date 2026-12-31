@@ -61,3 +61,9 @@ static void ExecutePass(PassData passData, UnsafeGraphContext context)
     context.cmd.SetRenderTarget(passData.activeColorBuffer);
 }
 ```
+
+## Additional resources
+
+- [Render graph system in SRP Core](render-graph-system.md)
+- [Write a render pass using the render graph system in SRP Core](render-graph-write-render-pass.md)
+- [Write the upscaling pass of a custom upscaler](upscaler-framework-write-upscaling-pass.md)

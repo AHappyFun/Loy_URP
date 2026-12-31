@@ -32,11 +32,10 @@ namespace UnityEditor.Rendering
             if (EditorApplication.isPlaying)
                 return false;
 
-            var db = SearchDatabase.GetDefaultSearchDatabase();
-            if (db.LoadingState == SearchDatabase.LoadState.Error || db.LoadingState == SearchDatabase.LoadState.Canceled)
+            if (SearchIndexingBridge.DefaultIndexFailedToLoad())
                 return false;
 
-            return SearchMonitor.pending || !db.ready || db.updating || db.needsUpdate;
+            return SearchMonitor.pending || SearchIndexingBridge.IsDefaultIndexUpdating();
         }
 
         public static void RunQueuedSearch(
@@ -54,8 +53,8 @@ namespace UnityEditor.Rendering
             bool needsDeepSearch = (neededOptions & IndexingOptions.DeepSearch) != 0;
             bool needsPackageIndexing = (neededOptions & IndexingOptions.PackageIndexing) != 0;
 
-            bool isDeepSearchEnabled = Search.SearchService.IsDeepIndexingEnabled();
-            bool isPackageIndexingEnabled = Search.SearchService.IsPackageIndexingEnabled();
+            bool isDeepSearchEnabled = SearchIndexingBridge.IsDeepIndexingEnabled();
+            bool isPackageIndexingEnabled = SearchIndexingBridge.IsPackageIndexingEnabled();
 
             if (synchronous)
             {
@@ -97,11 +96,11 @@ namespace UnityEditor.Rendering
             {
                 if (index >= contextSearchQueriesAndIds.Count)
                 {
-                    if (isDeepSearchEnabled != Search.SearchService.IsDeepIndexingEnabled() ||
-                        isPackageIndexingEnabled != Search.SearchService.IsPackageIndexingEnabled())
+                    if (isDeepSearchEnabled != SearchIndexingBridge.IsDeepIndexingEnabled() ||
+                        isPackageIndexingEnabled != SearchIndexingBridge.IsPackageIndexingEnabled())
                     {
                         // Rollback the index settings, and call the callback to notify that the initialization is done
-                        Search.SearchService.ChangeIndexingSettings(
+                        SearchIndexingBridge.ChangeIndexingSettings(
                             deepIndexing: isDeepSearchEnabled,
                             packageIndexing: isPackageIndexingEnabled,
                             () => onSearchesFinished?.Invoke());
@@ -138,7 +137,7 @@ namespace UnityEditor.Rendering
 
             if (isDeepSearchEnabled != needsDeepSearch || isPackageIndexingEnabled != needsPackageIndexing)
             {
-                Search.SearchService.ChangeIndexingSettings(
+                SearchIndexingBridge.ChangeIndexingSettings(
                     deepIndexing: needsDeepSearch,
                     packageIndexing: needsPackageIndexing,
                     OnSearchIndexReady

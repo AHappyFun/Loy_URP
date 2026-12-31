@@ -16,4 +16,5 @@ Unity provides two prebuilt render pipelines based on the Scriptable Render Pipe
 
 ## Additional resources
 
-- [Render pipelines](https://docs.unity3d.com/6000.0/Documentation/Manual/render-pipelines.html)
+- [Render pipelines](xref:um-render-pipelines)
+- [Upscaler framework](upscaler-framework.md)

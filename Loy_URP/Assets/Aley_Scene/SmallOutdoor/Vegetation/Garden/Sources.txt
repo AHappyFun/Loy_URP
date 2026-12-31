@@ -1,0 +1,18 @@
+SmallOutDoor garden assets
+Poly Haven, CC0 1.0 — https://polyhaven.com/license
+
+Plant meshes converted from glTF to Unity. Meshes were reduced with meshoptimizer and the X axis and winding were reversed together. Plant LOD meshes share their respective diffuse atlases. Fir needles were thinned by component and resized.
+https://polyhaven.com/a/grass_bermuda_01
+https://polyhaven.com/a/grass_medium_02
+https://polyhaven.com/a/fern_02
+https://polyhaven.com/a/shrub_02
+https://polyhaven.com/a/shrub_03
+https://polyhaven.com/a/flower_gazania
+https://polyhaven.com/a/shrub_04
+https://polyhaven.com/a/fir_sapling
+https://polyhaven.com/a/grass_ground
+https://polyhaven.com/a/forest_floor
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/industrial_sunset_02_puresky
+
+Evening.hdr is the 2K pure-sky panorama. AsphaltMask stores spatially varying wet smoothness in alpha. GroundTint is a static color and contact mask in terrain UV space. It does not follow plants moved after baking.

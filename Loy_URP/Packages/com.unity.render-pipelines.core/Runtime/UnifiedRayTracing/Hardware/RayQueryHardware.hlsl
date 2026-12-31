@@ -9,12 +9,6 @@
 #define UNIFIED_RT_RAY_QUERY_TYPE(flags) UnityRayQuery<flags>
 #define UNIFIED_RT_INIT_RAY_QUERY(staticRayFlags, rayQuery, globalThreadIndex, localThreadIndex, accelStruct, dynamicRayFlags, instanceMask, ray) rayQuery.TraceRayInline(accelStruct.accelStruct, dynamicRayFlags, instanceMask, UnifiedRT::ConvertToRayDesc(ray))
 
-#if defined(SHADER_API_PS5)
-// PS5's inline RayQuery does not implement CandidateTriangleFrontFace() (part of the DXR 1.1 spec), so fall back to a
-// default value. Inline ray tracing on PS5 is not feature complete and its Ray Query tests are disabled.
-#define UNIFIED_RT_CANDIDATE_TRIANGLE_FRONTFACE(rayQuery) (false)
-#endif
-
 namespace UnifiedRT {
 
 static const uint kCommittedNothing = COMMITTED_NOTHING;

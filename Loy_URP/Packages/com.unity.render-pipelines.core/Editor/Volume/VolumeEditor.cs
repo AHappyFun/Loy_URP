@@ -63,6 +63,7 @@ namespace UnityEditor.Rendering
             var modeList = new List<int> { 0, 1 };
             var isGlobalDropdown = new PopupField<int>("Mode", modeList, m_IsGlobal.boolValue ? 1 : 0, ModeIntToString, ModeIntToString);
             isGlobalDropdown.tooltip = Styles.isGlobalDropdownTooltip;
+            isGlobalDropdown.showMixedValue = m_IsGlobal.hasMultipleDifferentValues;
             isGlobalDropdown.AddToClassList("unity-base-field__aligned");
             isGlobalDropdown.RegisterValueChangedCallback(evt =>
             {
@@ -74,6 +75,7 @@ namespace UnityEditor.Rendering
             isGlobalDropdown.TrackPropertyValue(m_IsGlobal, property =>
             {
                 isGlobalDropdown.SetValueWithoutNotify(property.boolValue ? 1 : 0);
+                isGlobalDropdown.showMixedValue = property.hasMultipleDifferentValues;
             });
 
             // Note: Must insert directly into root at the appropriate index, using a container VisualElement breaks

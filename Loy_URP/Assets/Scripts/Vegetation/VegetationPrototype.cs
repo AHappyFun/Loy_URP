@@ -6,6 +6,8 @@ public class VegetationPrototype
 {
     public string name = "Vegetation";
     public Mesh mesh;
+    public Mesh distantMesh;
+    [Min(0)] public float lodDistance = 18f;
     public Material material;
 
     public float maxDistance = 60f;

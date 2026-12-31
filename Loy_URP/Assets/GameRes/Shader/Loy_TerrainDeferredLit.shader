@@ -56,7 +56,11 @@ Shader "Loy/TerrainDeferredLit"
         _AO2("AO 2", 2D) = "white" {}
         _AO3("AO 3", 2D) = "white" {}
         _HeightTransition("Height Transition", Range(0.01, 1)) = 0.5
+        [NoScaleOffset] _GroundTint("Ground tint and plant contact (terrain UV)", 2D) = "white" {}
 
+        // 与 URP Terrain 的 BaseMapShader 保持属性一致。
+        [HideInInspector] _MainTex("BaseMap (RGB)", 2D) = "grey" {}
+        [HideInInspector] _BaseColor("Main Color", Color) = (1,1,1,1)
         [HideInInspector] _TerrainHolesTexture("Holes", 2D) = "white" {}
     }
 
@@ -100,6 +104,7 @@ Shader "Loy/TerrainDeferredLit"
     // 叠加 Forward pass 内部的阴影/cookie sampler，超过 ps_4_0 的 16 个 sampler
     // 寄存器上限，导致 Forward pass 编译失败。共享 sampler 不受 keyword 裁剪影响。
     TEXTURE2D(_Control);
+    TEXTURE2D(_GroundTint);
     TEXTURE2D(_Splat0);
     TEXTURE2D(_Splat1);
     TEXTURE2D(_Splat2);
@@ -292,7 +297,7 @@ Shader "Loy/TerrainDeferredLit"
         normalTS = half3(0.0h, 0.0h, 1.0h);
         half3 mixedDiffuse;
         SplatmapMix(IN.uvSplat01, IN.uvSplat23, splatControl, mixedDiffuse, normalTS);
-        albedo = mixedDiffuse;
+        albedo = mixedDiffuse * SAMPLE_TEXTURE2D(_GroundTint, sampler_LinearClamp, IN.uvMainAndLM.xy).rgb;
 
         metallic = dot(splatControl, half4(_Metallic0, _Metallic1, _Metallic2, _Metallic3));
 

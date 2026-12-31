@@ -1432,7 +1432,7 @@ namespace UnityEngine.Rendering
                             validity[idxInBatch] = cell.data.validity[probeFlatIndex];
                             dilationThreshold[idxInBatch] = baseThreshold;
                             texels[idxInBatch] = new Vector4(texelLoc.x, texelLoc.y, texelLoc.z, brickSize);
-                            relativeSize[idxInBatch] = brickSize / maxSubdiv;
+                            relativeSize[idxInBatch] = (float)brickSize / maxSubdiv;
 
                             layer[idxInBatch] = Unity.Mathematics.math.asfloat(cell.data.layer.Length > 0 ? cell.data.layer[probeFlatIndex] : 0xFFFFFFFF);
 

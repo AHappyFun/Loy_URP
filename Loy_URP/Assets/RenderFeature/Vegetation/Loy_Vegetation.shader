@@ -16,6 +16,7 @@ Shader "Loy/VegetationGrass"
         _GlobalScale ("Global Scale", Float) = 1
         _AmbientStrength ("Ambient Strength", Range(0,5)) = 1.5
         _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.4
+        _PlantHeight ("Plant height (0 = legacy cards)", Float) = 0
     }
 
     SubShader
@@ -34,6 +35,18 @@ Shader "Loy/VegetationGrass"
 
         StructuredBuffer<VegetationVisible> _Visible;
 
+        // The indirect draw happens after the GI depth prepass. Use the ground
+        // at the instance root, not the sky or facade behind a leaf.
+        #if defined(_SCREEN_SPACE_IRRADIANCE)
+        half3 PlantIrradiance(float4 rootCS, half3 normalWS)
+        {
+            float2 uv = rootCS.xy / max(rootCS.w, 1e-5);
+            if (rootCS.w <= 0 || any(uv < 0) || any(uv >= 1))
+                return SampleSH(normalWS);
+            return SampleScreenSpaceGI(uint2(uv * _ScaledScreenParams.xy), GetInvPreExposureMultiplier());
+        }
+        #endif
+
         TEXTURE2D(_BaseMap);
         SAMPLER(sampler_BaseMap);
 
@@ -50,6 +63,7 @@ Shader "Loy/VegetationGrass"
         float _GlobalScale;
         float _AmbientStrength;
         float _Cutoff;
+        float _PlantHeight;
 
         // 场景控制脚本（GrassRuntimeControl）设置的全局覆盖值。
         // >0 时用它替代 _AmbientStrength，保证 Inspector 修改能实时生效
@@ -111,7 +125,10 @@ Shader "Loy/VegetationGrass"
             float perInstanceOffset = (Hash01(seed) - 0.5) * 0.25;
 
             float wind = (wave * lerp(0.3, 1.0, gust) + perInstanceOffset) * _WindStrength;
-            worldPos.xz += windDir * wind * IN.uv.y * 0.15;
+            // Atlas UVs are unrelated to the leaf's height above its root.
+            float height = saturate(IN.positionOS.y / max(_PlantHeight, 0.001));
+            float bend = _PlantHeight > 0 ? height * height * scale : IN.uv.y;
+            worldPos.xz += windDir * wind * bend * 0.15;
 
             // 草地统一用朝上法线（billboard normal）。十字片是双面渲染(Cull Off)，
             // 若用法线水平朝外的真实法线，背光叶片的 ndotl=0 会让整片纯黑，
@@ -122,11 +139,22 @@ Shader "Loy/VegetationGrass"
             float tColor = Hash01(seed + 1u);   // 主色调
             float tLuma = Hash01(seed + 3u);    // 明暗斑驳
             tint = lerp(_TintMin.rgb, _TintMax.rgb, tColor) * lerp(0.75, 1.25, tLuma);
+            if (_PlantHeight > 0)
+            {
+                float3 leaf = RotateY(IN.normalOS, rotY);
+                leaf.y = abs(leaf.y);
+                normalWS = normalize(leaf + float3(0, 0.68, 0));
+                float patchTone = sin(dot(v.positionScale.xz, float2(.83, .51))) *
+                                  sin(dot(v.positionScale.xz, float2(-.37, 1.27)));
+                tint *= lerp(.36, 1.08, smoothstep(0, .72, height)) *
+                        lerp(1.0.xxx, float3(1.2, 1.02, .8), saturate(patchTone));
+            }
         }
 
         // 草叶 albedo：垂直渐变（根部暗、梢部偏黄亮），更接近真实草叶
         half3 VegetationAlbedo(half3 tint, float uvY)
         {
+            if (_PlantHeight > 0) return tint;
             half3 root = tint * 0.7;
             half3 tip = tint * half3(1.08, 1.02, 0.8) * 1.15;
             return lerp(root, tip, uvY);
@@ -146,6 +174,7 @@ Shader "Loy/VegetationGrass"
 
             HLSLPROGRAM
             #pragma target 4.5
+            #pragma multi_compile _ _SCREEN_SPACE_IRRADIANCE
             #pragma vertex vert
             #pragma fragment frag
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ProbeVolumeVariants.hlsl"
@@ -158,6 +187,9 @@ Shader "Loy/VegetationGrass"
                 half3 tint : TEXCOORD2;
                 float3 positionWS : TEXCOORD3;
                 half3 vertexSH : TEXCOORD4;
+                #if defined(_SCREEN_SPACE_IRRADIANCE)
+                    nointerpolation float4 rootCS : TEXCOORD6;
+                #endif
                 #ifdef USE_APV_PROBE_OCCLUSION
                     float4 probeOcclusion : TEXCOORD5;
                 #endif
@@ -175,6 +207,9 @@ Shader "Loy/VegetationGrass"
                 OUT.uv = IN.uv;
                 OUT.tint = tint;
                 OUT.positionWS = worldPos;
+                #if defined(_SCREEN_SPACE_IRRADIANCE)
+                    OUT.rootCS = ComputeScreenPos(TransformWorldToHClip(_Visible[IN.instanceID].positionScale.xyz));
+                #endif
                 OUTPUT_SH4(worldPos, normalWS, GetWorldSpaceNormalizeViewDir(worldPos), OUT.vertexSH, OUT.probeOcclusion);
                 return OUT;
             }
@@ -190,7 +225,9 @@ Shader "Loy/VegetationGrass"
 
                 half3 albedo = VegetationAlbedo(tex.rgb * IN.tint, IN.uv.y);
                 half4 probeOcclusion = half4(0, 0, 0, 0);
-                #if defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
+                #if defined(_SCREEN_SPACE_IRRADIANCE)
+                    half3 bakedGI = PlantIrradiance(IN.rootCS, normalWS);
+                #elif defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
                     half3 bakedGI = SAMPLE_GI(IN.vertexSH,
                         GetAbsolutePositionWS(IN.positionWS), normalWS,
                         GetWorldSpaceNormalizeViewDir(IN.positionWS), IN.positionCS.xy,
@@ -221,6 +258,7 @@ Shader "Loy/VegetationGrass"
             HLSLPROGRAM
             #pragma target 4.5
             #pragma exclude_renderers gles3 glcore
+            #pragma multi_compile _ _SCREEN_SPACE_IRRADIANCE
             #pragma vertex vert
             #pragma fragment frag
 
@@ -245,6 +283,9 @@ Shader "Loy/VegetationGrass"
                 float3 positionWS : TEXCOORD3;
                 float4 shadowCoord : TEXCOORD4;
                 half3 vertexSH : TEXCOORD5;
+                #if defined(_SCREEN_SPACE_IRRADIANCE)
+                    nointerpolation float4 rootCS : TEXCOORD7;
+                #endif
                 #ifdef USE_APV_PROBE_OCCLUSION
                     float4 probeOcclusion : TEXCOORD6;
                 #endif
@@ -263,6 +304,9 @@ Shader "Loy/VegetationGrass"
                 OUT.tint = tint;
                 OUT.positionWS = worldPos;
                 OUT.shadowCoord = TransformWorldToShadowCoord(worldPos);
+                #if defined(_SCREEN_SPACE_IRRADIANCE)
+                    OUT.rootCS = ComputeScreenPos(TransformWorldToHClip(_Visible[IN.instanceID].positionScale.xyz));
+                #endif
                 OUTPUT_SH4(worldPos, normalWS, GetWorldSpaceNormalizeViewDir(worldPos), OUT.vertexSH, OUT.probeOcclusion);
                 return OUT;
             }
@@ -283,7 +327,10 @@ Shader "Loy/VegetationGrass"
                 // 环境光 = SH（方向性）+ _GlossyEnvironmentColor 兜底（URP 全局，保证非零）
                 // 乘数优先用 _GrassAmbientOverride（场景脚本实时设置），否则用材质/MPB 的 _AmbientStrength
                 inputData.shadowMask = half4(0, 0, 0, 0);
-                #if defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
+                #if defined(_SCREEN_SPACE_IRRADIANCE)
+                    half3 ambientGI = PlantIrradiance(IN.rootCS, inputData.normalWS);
+                    inputData.shadowMask = 1.0h;
+                #elif defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
                     half3 ambientGI = SAMPLE_GI(IN.vertexSH,
                         GetAbsolutePositionWS(inputData.positionWS),
                         inputData.normalWS,

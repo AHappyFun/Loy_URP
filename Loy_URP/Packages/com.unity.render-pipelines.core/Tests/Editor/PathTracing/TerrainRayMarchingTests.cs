@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.UnifiedRayTracing;
@@ -473,6 +476,86 @@ namespace UnityEngine.PathTracing.Tests
             Assert.AreEqual(terrainHeight, results[0].worldPosition.y, 1.0f,
                 $"Hit Y should be at terrain surface (~{terrainHeight}), not the quad ({quadY}).");
         }
+
+#if ENABLE_TERRAIN_MODULE
+        Mesh AddTerrainComponentAndGetHeightmapMesh(TerrainData terrainData)
+        {
+            var terrain = Terrain.CreateTerrainGameObject(terrainData).GetComponent<Terrain>();
+            var meshesBefore = new HashSet<Mesh>(Resources.FindObjectsOfTypeAll<Mesh>());
+            m_AccelStructAdapter.AddInstance(1, terrain,
+                new uint[] { 0xFFFFFFFF }, new uint[] { 0 }, new bool[] { true }, 0xFFFFFFFF);
+            var ownedMeshes = Resources.FindObjectsOfTypeAll<Mesh>().Where(m => !meshesBefore.Contains(m)).ToArray();
+            Assert.AreEqual(1, ownedMeshes.Length, "Adding a terrain should create exactly one heightmap mesh.");
+            return ownedMeshes[0];
+        }
+
+        [Test]
+        public void AddTerrain_OpenSceneInSingleMode_KeepsHeightmapMesh()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var terrainData = new TerrainData { heightmapResolution = 33, size = new Vector3(32, 10, 32) };
+            try
+            {
+                var heightmapMesh = AddTerrainComponentAndGetHeightmapMesh(terrainData);
+
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+                Assert.IsTrue(heightmapMesh != null, "Opening a scene must not destroy the heightmap mesh the adapter owns.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(terrainData);
+            }
+        }
+
+        [Test]
+        public void AddTerrain_RemoveInstance_DestroysHeightmapMesh()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var terrainData = new TerrainData { heightmapResolution = 33, size = new Vector3(32, 10, 32) };
+            GraphicsBuffer buildScratch = null;
+            try
+            {
+                var heightmapMesh = AddTerrainComponentAndGetHeightmapMesh(terrainData);
+                using (var buildCmd = new CommandBuffer())
+                {
+                    m_AccelStructAdapter.Build(buildCmd, ref buildScratch);
+                    Graphics.ExecuteCommandBuffer(buildCmd);
+                }
+
+                m_AccelStructAdapter.RemoveInstance(1);
+
+                Assert.IsTrue(heightmapMesh == null, "Removing the terrain instance must destroy its heightmap mesh.");
+            }
+            finally
+            {
+                buildScratch?.Dispose();
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                Object.DestroyImmediate(terrainData);
+            }
+        }
+
+        [Test]
+        public void AddTerrain_Dispose_DestroysHeightmapMesh()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var terrainData = new TerrainData { heightmapResolution = 33, size = new Vector3(32, 10, 32) };
+            try
+            {
+                var heightmapMesh = AddTerrainComponentAndGetHeightmapMesh(terrainData);
+
+                m_AccelStructAdapter.Dispose();
+                m_AccelStructAdapter = null;
+
+                Assert.IsTrue(heightmapMesh == null, "Disposing the adapter must destroy the heightmap mesh it owns.");
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                Object.DestroyImmediate(terrainData);
+            }
+        }
+#endif
 
         [Test]
         public void TraceRayDownToHalfCylinder_ReturnsCorrectNormals(

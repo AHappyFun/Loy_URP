@@ -1,0 +1,2 @@
+Rock Moss Set 01, Poly Haven, CC0 1.0. https://polyhaven.com/a/rock_moss_set_01 — converted from glTF, 1K diffuse and OpenGL normal maps.
+Wood Table 001, Poly Haven, CC0 1.0. https://polyhaven.com/a/wood_table_001 — 1K diffuse and normal textures.

@@ -58,6 +58,7 @@ uint _FrameIdx;
 uint _VolumeSpatialResolution;
 uint _VolumeCascadeCount;
 float _VolumeVoxelMinSize;
+float _RayTracingNormalBias;
 uint _MultiBounce;
 uint _SampleCount;
 uint _WarmUpSampleMultiplier;
@@ -151,14 +152,14 @@ void ProjectAndAccumulate(inout SphericalHarmonics::RGBL1 accumulator, float3 sa
     accumulator.l1s[2] += sampleRadiance * SphericalHarmonics::y1Constant * sampleDirection.x;
 }
 
-float GetAdditionalRayOffset(float volumeVoxelMinSize)
+float GetAdditionalRayOffset(float volumeVoxelMinSize, float rayTracingNormalBias)
 {
     // We currently use the OffsetRayOrigin() heuristic to offset ray origins to avoid self-intersections. While this
     // helps for Surface Cache it is not enough since the ray origins are relatively imprecise because they are derived
     // from output of the rasterizer (as opposed to being reconstructed via barycentrics).
     // We fix this by adding an additional offset. This offset is a percentage of the min voxel size to keep it
     // somewhat proportional to the scene scale.
-    return volumeVoxelMinSize * 0.001;
+    return volumeVoxelMinSize * 0.001 + rayTracingNormalBias;
 }
 
 void SamplePunctualLightBounceRadianceUniform(
@@ -172,12 +173,13 @@ void SamplePunctualLightBounceRadianceUniform(
     StructuredBuffer<PunctualLightSample> lightSamples,
     uint lightSamplesLength,
     float volumeVoxelMinSize,
+    float rayTracingNormalBias,
     PatchUtil::PatchGeometry patchGeo,
     inout SphericalHarmonics::RGBL1 accumulator,
     inout bool gotValidSamples)
 {
     SphericalHarmonics::RGBL1 radianceAccumulator = (SphericalHarmonics::RGBL1)0;
-    const float3 reconnectionRayOrigin = OffsetRayOrigin(patchGeo.position, patchGeo.normal, GetAdditionalRayOffset(volumeVoxelMinSize));
+    const float3 reconnectionRayOrigin = OffsetRayOrigin(patchGeo.position, patchGeo.normal, GetAdditionalRayOffset(volumeVoxelMinSize, rayTracingNormalBias));
 
     uint validSampleCount = 0;
     for(uint sampleIdx = 0; sampleIdx < sampleCount; ++sampleIdx)
@@ -200,7 +202,6 @@ void SamplePunctualLightBounceRadianceUniform(
             lightSample.hitPos,
             lightSample.hitInstanceId,
             lightSample.hitPrimitiveIndex,
-            patchGeo.position,
             reconnectionRayOrigin,
             discardSample))
         {
@@ -214,8 +215,7 @@ void SamplePunctualLightBounceRadianceUniform(
             lights,
             lightSample,
             patchGeo.position,
-            patchGeo.normal,
-            reconnectionRayOrigin);
+            patchGeo.normal);
 
         validSampleCount++;
         ProjectAndAccumulate(radianceAccumulator, radianceSample.radianceOverDensity, radianceSample.direction);
@@ -262,12 +262,13 @@ void SamplePunctualLightBounceRadianceRIS(
     uint lightSamplesLength,
     uint candidateCount,
     float volumeVoxelMinSize,
+    float rayTracingNormalBias,
     PatchUtil::PatchGeometry patchGeo,
     inout SphericalHarmonics::RGBL1 accumulator,
     inout bool gotValidSamples)
 {
     SphericalHarmonics::RGBL1 radianceAccumulator = (SphericalHarmonics::RGBL1)0;
-    const float3 reconnectionRayOrigin = OffsetRayOrigin(patchGeo.position, patchGeo.normal, GetAdditionalRayOffset(volumeVoxelMinSize));
+    const float3 reconnectionRayOrigin = OffsetRayOrigin(patchGeo.position, patchGeo.normal, GetAdditionalRayOffset(volumeVoxelMinSize, rayTracingNormalBias));
 
     uint validSampleCount = 0;
     for(uint sampleIdx = 0; sampleIdx < sampleCount; ++sampleIdx)
@@ -289,8 +290,7 @@ void SamplePunctualLightBounceRadianceRIS(
                     lights,
                     punctualLightSample,
                     patchGeo.position,
-                    patchGeo.normal,
-                    reconnectionRayOrigin);
+                    patchGeo.normal);
 
                 // weight = targetVal / sourceDensity, and targetVal = Luminance(radiance), so
                 // weight = Luminance(radiance / sourceDensity) = Luminance(radiance) / sourceDensity.
@@ -316,7 +316,6 @@ void SamplePunctualLightBounceRadianceRIS(
             reservoir.lightSample.hitPos,
             reservoir.lightSample.hitInstanceId,
             reservoir.lightSample.hitPrimitiveIndex,
-            patchGeo.position,
             reconnectionRayOrigin,
             discardSample))
         {
@@ -357,6 +356,7 @@ void SampleEmissiveTriangleRadiance(
     MaterialPoolParamSet matPoolParams,
     float emissiveTriangleIntensityMultiplier,
     float volumeVoxelMinSize,
+    float rayTracingNormalBias,
     PatchUtil::PatchGeometry patchGeo,
     inout SphericalHarmonics::RGBL1 accumulator,
     inout bool gotValidSamples)
@@ -366,6 +366,10 @@ void SampleEmissiveTriangleRadiance(
     uint validSampleCount = 0;
     for(uint sampleIdx = 0; sampleIdx < sampleCount; ++sampleIdx)
     {
+        const float triangleSelectionRand = rng.GetSample(0).x;
+        const float2 pointRand = rng.GetSample(1);
+        rng.NextSample();
+
         RadianceSample sample_ = EstimateIncomingRadianceFromEmissiveTriangles(
             dispatchThreadIndex,
             groupThreadIndex,
@@ -376,17 +380,15 @@ void SampleEmissiveTriangleRadiance(
             emissiveTriangleIntensityMultiplier,
             patchGeo.position,
             patchGeo.normal,
-            GetAdditionalRayOffset(volumeVoxelMinSize),
-            rng.GetSample(0).x,
-            rng.GetSample(1));
+            GetAdditionalRayOffset(volumeVoxelMinSize, rayTracingNormalBias),
+            triangleSelectionRand,
+            pointRand);
 
         if (!sample_.IsValid())
             continue;
 
         validSampleCount++;
         ProjectAndAccumulate(radianceAccumulator, sample_.radianceOverDensity, sample_.direction);
-
-        rng.NextSample();
     }
 
     if (validSampleCount != 0)
@@ -411,11 +413,12 @@ void SampleEnvironmentAndDirectionalBounceAndMultiBounceRadiance(
     RWStructuredBuffer<PatchUtil::PatchStatisticsSet> patchStatistics,
     CellPatchIndexBufferType cellPatchIndices,
     PatchUtil::VolumeParamSet volumeParams,
+    float rayTracingNormalBias,
     inout SphericalHarmonics::RGBL1 accumulator,
     inout bool gotValidSamples)
 {
     UnifiedRT::Ray ray;
-    ray.origin = OffsetRayOrigin(patchGeo.position, patchGeo.normal, GetAdditionalRayOffset(volumeParams.voxelMinSize));
+    ray.origin = OffsetRayOrigin(patchGeo.position, patchGeo.normal, GetAdditionalRayOffset(volumeParams.voxelMinSize, rayTracingNormalBias));
     ray.tMin = 0;
     ray.tMax = FLT_MAX;
 
@@ -425,6 +428,8 @@ void SampleEnvironmentAndDirectionalBounceAndMultiBounceRadiance(
     for(uint sampleIdx = 0; sampleIdx < sampleCount; ++sampleIdx)
     {
         ray.direction = UniformHemisphereSample(rng.GetSample(0), patchGeo.normal);
+        rng.NextSample();
+
         const float3 radiance = IncomingEnvironmentAndDirectionalBounceAndMultiBounceAndEmissionRadiance(
             dispatchThreadIndex,
             groupThreadIndex,
@@ -453,8 +458,6 @@ void SampleEnvironmentAndDirectionalBounceAndMultiBounceRadiance(
 
         validSampleCount++;
         ProjectAndAccumulate(radianceAccumulator, radiance, ray.direction);
-
-        rng.NextSample();
     }
 
     if (validSampleCount != 0)
@@ -535,6 +538,7 @@ void Estimate(uint patchIdx : SV_DispatchThreadID, uint groupThreadIndex : SV_Gr
         _PatchStatistics,
         _CellPatchIndices,
         volumeParams,
+        _RayTracingNormalBias,
         radianceEstimate,
         gotValidSamples);
 
@@ -554,6 +558,7 @@ void Estimate(uint patchIdx : SV_DispatchThreadID, uint groupThreadIndex : SV_Gr
             _PunctualLightSampleCount,
             _PunctualLightCandidateCount,
             _VolumeVoxelMinSize,
+            _RayTracingNormalBias,
             patchGeo,
             radianceEstimate,
             gotValidSamples);
@@ -573,6 +578,7 @@ void Estimate(uint patchIdx : SV_DispatchThreadID, uint groupThreadIndex : SV_Gr
             matPoolParams,
             _EmissiveTriangleIntensityMultiplier,
             _VolumeVoxelMinSize,
+            _RayTracingNormalBias,
             patchGeo,
             radianceEstimate,
             gotValidSamples);

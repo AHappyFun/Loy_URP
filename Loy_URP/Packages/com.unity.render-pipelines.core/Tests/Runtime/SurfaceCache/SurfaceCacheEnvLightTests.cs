@@ -109,6 +109,8 @@ namespace UnityEngine.Rendering.Tests
     [TestFixture("Hardware")]
     internal class SurfaceCacheEnvironmentBounceTests
     {
+        const uint k_SampleCount = 128;
+
         readonly RayTracingBackend m_Backend;
         TestHarness m_Harness;
         TestScene m_Scene;
@@ -123,7 +125,7 @@ namespace UnityEngine.Rendering.Tests
 
             m_Harness = new TestHarness(
                 m_Backend,
-                sampleCount: 128,
+                sampleCount: k_SampleCount,
                 multiBounce: true,
                 bouncePatchAllocation: true,
                 volumeSize: 10f,
@@ -303,6 +305,51 @@ namespace UnityEngine.Rendering.Tests
             Assert.AreEqual(unoccludedSkyIrradiance.x, actualIrradiance.x, tolerance.x);
             Assert.AreEqual(unoccludedSkyIrradiance.y, actualIrradiance.y, tolerance.y);
             Assert.AreEqual(unoccludedSkyIrradiance.z, actualIrradiance.z, tolerance.z);
+        }
+
+        // A grid of patches below a single sided plane whose normal points up, so a large part of each patch's
+        // hemisphere sees the plane's backface. Every sample that misses the plane sees the same uniform sky, so
+        // a single frame with at least one valid sample gives the unoccluded sky L0 exactly. With k_SampleCount
+        // samples, every patch gets at least one valid sample.
+        [Test]
+        public void Env_WhenSomeSamplesHitBackface_RemainingSamplesStillContributeInSameFrame()
+        {
+            const int gridSize = 4;
+            const float gridSpacing = 0.2f;
+            const float relativeTolerance = 1e-3f;
+
+            var envRadiance = new Vector3(1.5f, 0.4f, 0.9f);
+
+            m_Harness.World.SetEnvironmentColor(new Color(envRadiance.x, envRadiance.y, envRadiance.z));
+            m_Scene.AddPlane(Vector3.one, halfSize: 1f, center: new Vector3(0f, 0.5f, 0f), normal: Vector3.up, doubleSidedGI: false);
+
+            const int patchCount = gridSize * gridSize;
+            var positions = new Vector3[patchCount];
+            var normals = new Vector3[patchCount];
+            var cellIndices = new uint[patchCount];
+            float gridOrigin = -0.5f * gridSpacing * (gridSize - 1);
+            for (int i = 0; i < patchCount; ++i)
+            {
+                positions[i] = new Vector3(gridOrigin + gridSpacing * (i % gridSize), 0f, gridOrigin + gridSpacing * (i / gridSize));
+                normals[i] = Vector3.up;
+                cellIndices[i] = (uint)i;
+            }
+            m_Harness.SetPatches(positions, normals, cellIndices, new SHRGBL1[patchCount]);
+
+            m_Harness.BeginFrame();
+            m_Harness.CommitWorld();
+            m_Harness.Estimate();
+            m_Harness.EndFrame();
+
+            Vector3 expectedL0 = Mathf.Pow(Mathf.PI, 1.5f) * envRadiance;
+            Vector3 tolerance = relativeTolerance * expectedL0;
+            for (uint patchIdx = 0; patchIdx < patchCount; ++patchIdx)
+            {
+                Vector3 actualL0 = m_Harness.ReadPatchIrradiance(patchIdx).L0;
+                Assert.AreEqual(expectedL0.x, actualL0.x, tolerance.x, $"Patch {patchIdx} L0.x");
+                Assert.AreEqual(expectedL0.y, actualL0.y, tolerance.y, $"Patch {patchIdx} L0.y");
+                Assert.AreEqual(expectedL0.z, actualL0.z, tolerance.z, $"Patch {patchIdx} L0.z");
+            }
         }
 
         [Test]
