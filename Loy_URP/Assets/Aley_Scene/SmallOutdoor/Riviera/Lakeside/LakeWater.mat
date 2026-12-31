@@ -43,34 +43,34 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Absorption: 1.15
+    - _Absorption: 1.38
     - _BumpScale: 0
     - _Cull: 2
     - _DepthDistance: 2.5
-    - _FoamBreakup: 0.81
-    - _FoamDistance: 0.65
+    - _FoamBreakup: 1
+    - _FoamDistance: 0.58
     - _FoamNoiseScale: 29
     - _FoamNoiseStrength: 0.84
-    - _FoamSpeed: 0.73
+    - _FoamSpeed: 0.48
     - _FresnelMin: 0.02
-    - _FresnelPower: 5.5
+    - _FresnelPower: 4.2
     - _LakeFoam: 1
     - _Metallic: 0
-    - _ReflectionStrength: 0.39
+    - _ReflectionStrength: 0.73
     - _RefractionStrength: 0.018
     - _ShoreFadeDistance: 1.2
     - _Smoothness: 1
-    - _SpecularStrength: 2
-    - _WaveAmplitude: 0.035
+    - _SpecularStrength: 1.45
+    - _WaveAmplitude: 0.029
     - _WaveHeightScale: 1
-    - _WaveScale: 2.5
-    - _WaveSpeed: 1.07
+    - _WaveScale: 1.8
+    - _WaveSpeed: 0.78
     - _ZWrite: 0
     m_Colors:
     - _BaseColor: {r: 0.756, g: 0.97, b: 0.751, a: 1}
-    - _DeepColor: {r: 0.065, g: 0.26, b: 0.225, a: 1}
-    - _FoamColor: {r: 0.82, g: 0.84, b: 0.77, a: 0.69}
-    - _ShallowColor: {r: 0.36, g: 0.46, b: 0.32, a: 1}
+    - _DeepColor: {r: 0.074, g: 0.172, b: 0.178, a: 1}
+    - _FoamColor: {r: 0.82, g: 0.84, b: 0.77, a: 0.47}
+    - _ShallowColor: {r: 0.31, g: 0.415, b: 0.344, a: 1}
     - _ShoreRect: {r: -27.91478, g: -26.347546, b: 0.033208128, a: 0.033208128}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

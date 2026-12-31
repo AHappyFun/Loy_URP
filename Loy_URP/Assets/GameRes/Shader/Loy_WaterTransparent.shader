@@ -156,7 +156,7 @@ Shader "Loy/WaterTransparent"
                 half dhdz;   // 高度对 z 偏导（p 空间）
             };
 
-            WaterWaveData WaterWave(float2 p, half t)
+            WaterWaveData WaterWave(float2 p, float t)
             {
                 WaterWaveData w = (WaterWaveData)0;
                 // 主波（沿 X 传播）
@@ -176,11 +176,33 @@ Shader "Loy/WaterTransparent"
                 float w4 = 1.6 * p.x - 0.8 * p.y + t * 0.5;
                 w.h    += 0.12 * sin(w4);
                 w.dhdx += 0.12 * 1.6 * cos(w4);
+                w.dhdz -= 0.12 * 0.8 * cos(w4);
                 float w5 = -0.8 * p.x + 1.6 * p.y - t * 0.5;
                 w.h    += 0.12 * sin(w5);
+                w.dhdx -= 0.12 * 0.8 * cos(w5);
                 w.dhdz += 0.12 * 1.6 * cos(w5);
                 return w;
             }
+
+            #if defined(_LAKE_FOAM)
+            // Wind ripples in world metres. Filter each band before it reaches
+            // the pixel footprint, especially along grazing view directions.
+            float2 LakeRipples(float2 xz, float time)
+            {
+                const float4 kx = float4(12.7, 18.3, -28.7, 52.1);
+                const float4 kz = float4(6.3, -15.6, 22.4, 12.9);
+                // Slow cross-currents bend the crests and break up straight bands.
+                float2 drift = sin(xz * float2(1.33, 1.79) + xz.yx * float2(2.11, -1.42)
+                                   + time * float2(0.54, -0.38));
+                xz += drift * 0.092;
+                float4 phase = xz.x * kx + xz.y * kz;
+                float4 filterWeight = 1.0 - smoothstep(1.0, 3.0, fwidth(phase));
+                float4 k = sqrt(kx * kx + kz * kz);
+                float4 slope = cos(phase - time * sqrt(9.81 * k)) * filterWeight
+                             * float4(0.036, 0.026, 0.018, 0.012) / k;
+                return float2(dot(kx, slope), dot(kz, slope)) * (1.0 + 0.32 * drift.x * drift.y);
+            }
+            #endif
 
             Varyings WaterVert(Attributes input)
             {
@@ -219,7 +241,8 @@ Shader "Loy/WaterTransparent"
 
                 // ---- 水深：水面到场景的距离（水柱厚度）----
                 float sceneEyeDepth = LinearEyeDepth(SampleSceneDepth(screenUV), _ZBufferParams);
-                float waterEyeDepth = input.positionCS.w;
+                // Fragment SV_POSITION.w is reciprocal clip W, not linear eye depth.
+                float waterEyeDepth = -TransformWorldToView(input.positionWS).z;
                 float waterDepth = sceneEyeDepth - waterEyeDepth;
 
                 // ---- 法线：与顶点位移同源的解析梯度 + 法线贴图细节扰动 ----
@@ -232,6 +255,36 @@ Shader "Loy/WaterTransparent"
                 half3 detailWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS,
                     half3x3(input.tangentWS, input.bitangentWS, geomNormalWS)));
                 half3 normalWS = NormalizeNormalPerPixel(waveNormalWS + (detailWS - geomNormalWS) * lerp(0.15, 1.0, shore));
+                #if defined(_LAKE_FOAM)
+                float2 xz = input.positionWS.xz;
+                float2 shoreUV = (xz - _ShoreRect.xy) * _ShoreRect.zw;
+                float dist = SAMPLE_TEXTURE2D_LOD(_ShoreMap, sampler_ShoreMap, shoreUV, 0).r * 4.0;
+                // Use the material's wave scale for wind ripples as well as swells.
+                float rippleScale = max(0.01, _WaveScale / 2.5);
+                float rippleTime = _Time.y * _WaveSpeed * sqrt(rippleScale);
+                float2 ripples = LakeRipples(xz * rippleScale, rippleTime);
+                float2 crossWind = LakeRipples(float2(xz.y, -xz.x) * (1.52 * rippleScale), rippleTime * 1.23);
+                ripples += float2(-crossWind.y, crossWind.x) * 0.32;
+                // The mesh stays pinned at the bank. Surface slopes continue to
+                // the contact line, with short waves following the baked shoreline.
+                float nearBank = 1.0 - smoothstep(0.12, 1.45, dist);
+                float2 stepUV = _ShoreRect.zw * 0.06;
+                float2 shoreDir = (float2(
+                    SAMPLE_TEXTURE2D_LOD(_ShoreMap, sampler_ShoreMap, shoreUV + float2(stepUV.x, 0), 0).r,
+                    SAMPLE_TEXTURE2D_LOD(_ShoreMap, sampler_ShoreMap, shoreUV + float2(0, stepUV.y), 0).r
+                ) * 4.0 - dist) / 0.06;
+                shoreDir *= rsqrt(max(1.0, dot(shoreDir, shoreDir)));
+                float waveTime = rippleTime;
+                float bend = sin(dot(xz, float2(2.8, 1.7)) + waveTime * 0.7);
+                float phase = dist * (15.0 * rippleScale) + bend * 1.3;
+                float resolved = 1.0 - smoothstep(1.0, 3.0, fwidth(phase));
+                float washSlope = 0.085 * cos(phase + waveTime * 5.6)
+                                + 0.036 * cos(phase * 1.41 - waveTime * 6.8);
+                ripples *= 1.0 + nearBank * 0.4;
+                ripples += shoreDir * (washSlope * nearBank * resolved);
+                normalWS.xz -= ripples * saturate(_WaveAmplitude * _WaveHeightScale * 28.0);
+                normalWS = normalize(normalWS);
+                #endif
 
                 half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
 
@@ -247,14 +300,28 @@ Shader "Loy/WaterTransparent"
 
                 // ---- 折射：沿法线扰动屏幕 UV 采样场景色 ----
                 float2 refrOffset = normalVS.xy * flip * _RefractionStrength;
+                #if defined(_LAKE_FOAM)
+                // Only perturb the planar projection by the slope relative to flat water.
+                float3 slopeVS = TransformWorldToViewDir(normalWS - float3(0,1,0), false);
+                float2 distortion = float2(slopeVS.x, slopeVS.y - slopeVS.z) * flip;
+                refrOffset = distortion * _RefractionStrength;
+                #endif
                 refrOffset *= saturate(waterDepth / 0.4);   // 浅水处折射减弱，贴岸更平
-                half3 refractedColor = SampleSceneColor(screenUV - refrOffset);
+                float2 refrUV = screenUV - refrOffset;
+                #if defined(_LAKE_FOAM)
+                float refrDepth = LinearEyeDepth(SampleSceneDepth(refrUV), _ZBufferParams) - waterEyeDepth;
+                if (refrDepth <= 0.0) refrUV = screenUV;
+                #endif
+                half3 refractedColor = SampleSceneColor(refrUV);
 
                 // ---- 反射：屏幕空间平面反射(_WaterReflectionTex) + 反射探针兜底天空 ----
                 // SSPR 反射屏幕内几何/天空；屏幕外(alpha=0)处回退到反射探针。
                 half perceptualRoughness = 1.0h - _Smoothness;
                 half3 probeRefl = GlossyEnvironmentReflection(reflectDirWS, perceptualRoughness, 1.0h);
                 float2 reflWobble = normalVS.xy * flip * 0.02;   // 波面法线让倒影随波扭曲
+                #if defined(_LAKE_FOAM)
+                reflWobble = distortion * float2(0.055, 0.105) * lerp(0.38, 1.0, smoothstep(0.0, 0.16, dist));
+                #endif
                 float4 sspr = SAMPLE_TEXTURE2D(_WaterReflectionTex, sampler_WaterReflectionTex, screenUV + reflWobble);
                 half3 reflectedColor = lerp(probeRefl, sspr.rgb, sspr.a) * _ReflectionStrength;
 
@@ -266,6 +333,13 @@ Shader "Loy/WaterTransparent"
                 half depthFactor = saturate(waterDepth / _DepthDistance);
                 half3 waterBody = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthFactor);
                 half3 refractedTinted = refractedColor * waterBody;
+                #if defined(_LAKE_FOAM)
+                // Beer-Lambert attenuation along the submerged ray. The shoreline
+                // distance limits the effective path across thin contact edges.
+                float pathLength = min(max(waterDepth, 0.0), dist * 3.0);
+                float3 transmission = exp(-_Absorption * pathLength * float3(1.45, 0.82, 0.97));
+                refractedTinted = lerp(waterBody * 0.32, refractedColor, transmission);
+                #endif
 
                 // ---- 折射与反射按 Fresnel 混合 ----
                 // Keep reflected highlights closer to their source colour.
@@ -289,44 +363,40 @@ Shader "Loy/WaterTransparent"
 
                 // ---- 微弱环境光，避免背光处全黑 ----
                 half3 ambientGI = SampleSH(normalWS) * 0.1h * _BaseColor.rgb;
+                #if defined(_LAKE_FOAM)
+                // Reduce diffuse fill at grazing angles where reflection dominates.
+                ambientGI *= 1.0h - 0.68h * fresnel;
+                #endif
                 color += ambientGI;
 
                 #if defined(_LAKE_FOAM)
-                // World-space intersection distance in metres. Use level zero to keep
-                // narrow contact lines intact when looking across the lake.
-                float2 xz = input.positionWS.xz;
-                float2 shoreUV = (xz - _ShoreRect.xy) * _ShoreRect.zw;
-                float dist = SAMPLE_TEXTURE2D_LOD(_ShoreMap, sampler_ShoreMap, shoreUV, 0).r * 4.0;
                 float width = max(0.01, _FoamDistance);
                 float t = _Time.y * _FoamSpeed;
                 float2 uv = xz * (_FoamNoiseScale * 0.025);
                 float2 drift = float2(0.014, -0.008) * t;
                 float2 flow = SAMPLE_TEXTURE2D(_FoamPattern, sampler_FoamPattern, uv * 0.41 + drift).rb;
                 half3 a = SAMPLE_TEXTURE2D(_FoamPattern, sampler_FoamPattern, uv + drift + flow * 0.062).rgb;
-                float2 fineUV = float2(uv.x + uv.y, uv.y - uv.x) * 1.42 - drift;
-                half3 b = SAMPLE_TEXTURE2D(_FoamPattern, sampler_FoamPattern, fineUV + a.rb * 0.052).rgb;
-                float surge = sin(1.65 * t + dot(xz, float2(0.84, 1.31)) + a.r * 3.0);
-                float reach = width * max(0.18, 0.78 + surge * 0.16 +
-                    _FoamNoiseStrength * (1.55 * flow.x + a.r + 0.5 * b.r - 1.525));
+                // Move foam gently with the wash, without stretching individual bubbles.
+                float2 foamUV = uv + drift + shoreDir * (0.013 * sin(phase + waveTime * 5.6) * resolved);
+                // Broad floating patches with a broken, curling leading edge.
+                float2 patchUV = foamUV * 0.23 + (a.rg - 0.5) * float2(0.017, 0.003);
+                half3 raft = SAMPLE_TEXTURE2D(_FoamPattern, sampler_FoamPattern, patchUV).rgb;
+                float2 cellUV = float2(foamUV.x + foamUV.y, foamUV.y - foamUV.x) * 0.36;
+                half3 cells = SAMPLE_TEXTURE2D(_FoamPattern, sampler_FoamPattern, cellUV + (flow - 0.5) * 0.013).rgb;
+                float surge = sin(1.65 * t + dot(xz, float2(0.84, 1.31)) + flow.x * 2.0);
+                float reach = width * max(0.28, 0.86 + surge * 0.12 + washSlope * 0.75 * resolved
+                              + _FoamNoiseStrength * (0.95 * raft.r + 0.55 * flow.x - 0.75));
                 float u = dist / reach;
-                float aa = clamp(fwidth(dist) / reach, 0.02, 0.45);
-                half core = 1.0 - smoothstep(0.035, 0.22 + aa, u);
-                half lace = smoothstep(0.33, 0.76, a.g * 0.28 + b.g * 0.54 +
-                    b.b * 0.38 + a.r * 0.36 + flow.x * 0.26);
-                half wash = 1.0 - smoothstep(0.12, 1.0 + aa, u);
-                half rim = 1.0 - smoothstep(0.02, 0.13 + aa, abs(u - 0.72));
-                half coverage = saturate(core * 0.64 + wash * (lace + 0.09) +
-                    rim * smoothstep(0.44, 0.74, b.r) * 0.5);
-                // Separate small rafts of foam up close. Keep the original
-                // filtered coverage when the waterline occupies only a few pixels.
-                half closeUp = 1.0 - smoothstep(4.0, 13.0, distance(_WorldSpaceCameraPos, input.positionWS));
-                half patches = smoothstep(0.39, 0.62, flow.x * 0.56 + a.r * 0.44);
-                half flecks = smoothstep(0.48, 0.83, b.g * 0.42 + b.b * 0.52 + a.g * 0.39 + a.r * 0.38);
-                half contact = 1.0 - smoothstep(0.0, 0.125 + aa, u);
-                half sparse = contact * (0.28 + 0.44 * patches) +
-                    wash * patches * (flecks + 0.16 * lace) + rim * patches * b.b * 0.32;
-                coverage = lerp(coverage, saturate(sparse), closeUp * _FoamBreakup);
-                half3 litFoam = _FoamColor.rgb * (0.48h + 0.35h * mainLight.color *
+                float aa = clamp(fwidth(dist) / reach, 0.015, 0.35);
+                half band = smoothstep(0.0, 0.21, u) * (1.0 - smoothstep(0.66, 1.02 + aa, u));
+                half mass = raft.r * 0.54 + flow.x * 0.24 + cells.r * 0.16 + a.r * 0.06;
+                half patches = smoothstep(0.52, 0.69, mass - 0.12 * (u - 0.48));
+                half holes = smoothstep(0.09, 0.56, cells.b + 0.36 * raft.b - 0.22 * a.r);
+                half film = saturate(0.74 + 0.23 * cells.g + 0.14 * a.g - 0.76 * holes);
+                half fringe = 1.0 - smoothstep(0.02, 0.13 + aa, abs(u - 0.8));
+                half coverage = saturate(band * film + fringe * (0.22 + 0.42 * cells.g))
+                              * lerp(1.0h, patches, _FoamBreakup);
+                half3 litFoam = _FoamColor.rgb * (0.43h + 0.58h * mainLight.color *
                     saturate(mainLight.direction.y) * mainLight.shadowAttenuation);
                 color = lerp(color, litFoam, coverage * _FoamColor.a);
                 #endif
@@ -347,6 +417,14 @@ Shader "Loy/WaterTransparent"
                 // ---- 雾与透明度 ----
                 color = MixFog(color, input.fogFactor);
                 half alpha = _BaseColor.a;
+                #if defined(_LAKE_FOAM)
+                // Fade both the mesh edge and actual depth intersections. The
+                // distance field also covers places where the mesh ends above soil.
+                float edgeWidth = lerp(0.14, 0.32, saturate(flow.x * 0.6 + a.r * 0.4));
+                float bankFade = smoothstep(0.0, edgeWidth, dist);
+                float depthFade = smoothstep(0.0, 0.105, max(0.0, waterDepth));
+                alpha *= min(bankFade, depthFade);
+                #endif
 
                 return half4(color, alpha);
             }
